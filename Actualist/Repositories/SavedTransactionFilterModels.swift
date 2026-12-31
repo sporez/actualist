@@ -30,6 +30,17 @@ enum SavedTransactionFilterReadResult: Sendable {
     case unavailable(String)
 }
 
+/// One saved filter by its ID, as the last read of the list has it.
+enum SavedTransactionFilterLookup: Sendable {
+    /// The list was not read, or is unavailable.
+    case unknown
+    case live(SavedTransactionFilter)
+    /// Read, with a delete mark.
+    case deleted
+    /// Not in a list that was read, which is no proof of a deletion.
+    case missing
+}
+
 enum SavedTransactionFilterMutationError: LocalizedError, Equatable, Sendable {
     case unavailable
     case invalidName
@@ -78,6 +89,8 @@ struct SavedTransactionFilterMutationResult: Sendable {
     let appliedMessageCount: Int
     let refreshPending: Bool
     let sessionCurrent: Bool
+    /// The filter that was written.
+    let filterID: String?
 }
 
 struct SavedTransactionFilterCommitReceipt: Sendable {

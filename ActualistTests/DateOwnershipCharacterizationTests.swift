@@ -117,7 +117,7 @@ struct DateOwnershipCharacterizationTests {
     @Test func filterDayAndDateUseTheDeviceZoneAtLocalNoon() throws {
         for (hour, minute, second) in [(0, 0, 30), (12, 0, 0), (23, 59, 59)] {
             var applied: [TransactionQueryCondition] = []
-            let workflow = TransactionFilterWorkflow(onApply: { conditions, _ in applied = conditions.map(\.query) })
+            let workflow = TransactionFilterWorkflow(onApply: { applied = $0.conditions.map(\.query) })
             workflow.drafts[0].date.isIncluded = true
             workflow.drafts[0].date.date = Self.localDate(2026, 3, 15, hour, minute, second)
             #expect(workflow.apply())

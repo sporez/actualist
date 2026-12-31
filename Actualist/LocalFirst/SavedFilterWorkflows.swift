@@ -42,11 +42,18 @@ final class SavedFilterWorkflows {
         return result
     }
 
+    /// What the last read of the list says about one filter.
+    func savedFilterLookup(id: String, budgetID: String) -> SavedTransactionFilterLookup {
+        guard let opening = store.session, opening.budgetID == budgetID,
+              case .available(let filters) = opening.savedFilters.result else { return .unknown }
+        guard let filter = filters.first(where: { $0.id == id }) else { return .missing }
+        return filter.tombstone ? .deleted : .live(filter)
+    }
+
     /// A live saved filter from the last read of the list.
     func cachedSavedTransactionFilter(id: String, budgetID: String) -> SavedTransactionFilter? {
-        guard let opening = store.session, opening.budgetID == budgetID,
-              case .available(let filters) = opening.savedFilters.result else { return nil }
-        return filters.first { $0.id == id && !$0.tombstone }
+        guard case .live(let filter) = savedFilterLookup(id: id, budgetID: budgetID) else { return nil }
+        return filter
     }
 
     func createSavedTransactionFilter(
@@ -60,8 +67,9 @@ final class SavedFilterWorkflows {
         await store.testSeams?.savedFilterBeforeCommitHook?()
         #endif
         try store.requireSyncSession(database: database, budgetID: context.budgetID, generation: context.generation)
+        let filterID = UUID().uuidString
         let receipt = try await SavedFilterSQL.createSavedTransactionFilter(
-            id: UUID().uuidString,
+            id: filterID,
             draft: draft,
             builder: &builder,
             in: database
@@ -69,7 +77,7 @@ final class SavedFilterWorkflows {
         #if DEBUG
         await awaitSavedFilterAfterCommitHook()
         #endif
-        return await finishSavedTransactionFilterMutation(receipt: receipt, in: opening)
+        return await finishSavedTransactionFilterMutation(of: filterID, receipt: receipt, in: opening)
     }
 
     func updateSavedTransactionFilter(
@@ -87,7 +95,7 @@ final class SavedFilterWorkflows {
         #if DEBUG
         await awaitSavedFilterAfterCommitHook()
         #endif
-        return await finishSavedTransactionFilterMutation(receipt: receipt, in: opening)
+        return await finishSavedTransactionFilterMutation(of: update.filterID, receipt: receipt, in: opening)
     }
 
     func deleteSavedTransactionFilter(
@@ -105,7 +113,7 @@ final class SavedFilterWorkflows {
         #if DEBUG
         await awaitSavedFilterAfterCommitHook()
         #endif
-        return await finishSavedTransactionFilterMutation(receipt: receipt, in: opening)
+        return await finishSavedTransactionFilterMutation(of: filterID, receipt: receipt, in: opening)
     }
 
     /// Runs after a successful pull, so a filter just edited on another device is repaired from its
@@ -115,10 +123,11 @@ final class SavedFilterWorkflows {
               store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
         var builder = LocalFirstSyncMessageBuilder()
         guard let receipt = try? await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database) else { return }
-        _ = await finishSavedTransactionFilterMutation(receipt: receipt, in: opening)
+        _ = await finishSavedTransactionFilterMutation(of: nil, receipt: receipt, in: opening)
     }
 
     private func finishSavedTransactionFilterMutation(
+        of filterID: String?,
         receipt: SavedTransactionFilterCommitReceipt,
         in opening: BudgetSession
     ) async -> SavedTransactionFilterMutationResult {
@@ -150,7 +159,8 @@ final class SavedFilterWorkflows {
             changed: receipt.changed,
             appliedMessageCount: receipt.appliedMessageCount,
             refreshPending: tail.refreshPending,
-            sessionCurrent: tail.sessionCurrent
+            sessionCurrent: tail.sessionCurrent,
+            filterID: filterID
         )
     }
 

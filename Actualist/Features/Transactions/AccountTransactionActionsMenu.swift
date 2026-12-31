@@ -77,8 +77,6 @@ struct AccountTransactionActionsMenu: View {
 
             TransactionFeedFilterMenu(
                 viewModel: viewModel,
-                budgetID: budgetID,
-                repository: repository,
                 onMoreFilters: onMoreFilters,
                 onSavedFilters: onSavedFilters
             )

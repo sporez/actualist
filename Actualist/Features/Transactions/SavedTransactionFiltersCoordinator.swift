@@ -39,9 +39,8 @@ final class SavedTransactionFiltersCoordinator {
 
     private let mutationContext: SavedTransactionFilterMutationContext
     private let repository: any SavedTransactionFilterRepositoryProtocol
-    /// What the list shows.
-    private var shown: TransactionFilterSelection
-    private var activeFilterID: String? { shown.savedFilterID }
+    /// What the list shows now. It can change while the sheet is open or a write waits.
+    private let shown: () -> TransactionFilterSelection
     /// Spending's default filter; nil for an account's list, which has none.
     private let defaultFilterStore: (any SpendingDefaultFilterStore)?
     private let currency: BudgetCurrency
@@ -49,33 +48,49 @@ final class SavedTransactionFiltersCoordinator {
     @ObservationIgnored private var changes = BudgetChangeCursor()
     private let loadNames: () async -> RuleEditorOptions?
     private let onApply: FilterHandler
-    private let onActiveFilterSaved: FilterHandler
+    private let onSetDefault: FilterHandler
+    /// The list shows this filter from now on, as it was just saved.
+    private let onSaved: FilterHandler
+    private let onDeleted: () -> Void
     @ObservationIgnored private var generation = OperationGeneration()
 
     var budgetID: String { mutationContext.budgetID }
 
     /// The saved filter the list came from, once its conditions were changed there and can be saved over it.
     var modifiedActiveFilter: SavedTransactionFilter? {
-        guard !shown.conditions.isEmpty,
-              let active = filters.first(where: { $0.id == activeFilterID }),
-              SavedTransactionFilterPresentation.isModified(active, filters: shown) else { return nil }
+        guard let active = filters.first(where: { $0.id == shown().savedFilterID }), active.isSupported,
+              shown().isUnsaved(comparedWith: .live(active)) else { return nil }
         return active
+    }
+
+    /// What a save stores: a quick filter as its conditions. Nil with the Uncategorized scope, for which
+    /// no saved condition selects the same rows. The conditions are never saved without it.
+    private var savable: TransactionFilterDraft? {
+        let draft = shown().draft
+        return draft.isUncategorized ? nil : draft
+    }
+
+    /// Why the list's filter cannot be saved. Nil when it can, or when there is none.
+    var unsavableText: String? {
+        savable == nil ? "Uncategorized can't be saved in a filter. Remove it in More Filters first." : nil
     }
 
     /// What "Save Filter" would store. Empty while the list has no conditions.
     var currentConditionTexts: [String] {
         SavedTransactionFilterPresentation.conditionTexts(
-            shown.conditions.compactMap(\.rule), options: names, currency: currency
+            savable?.conditions.compactMap(\.rule), options: names, currency: currency
         )
     }
 
     var currentJoinText: String? {
-        SavedTransactionFilterPresentation.joinText(conditionCount: shown.conditions.count, join: shown.join)
+        SavedTransactionFilterPresentation.joinText(
+            conditionCount: savable?.conditions.count ?? 0, join: savable?.join ?? .and
+        )
     }
 
-    var hasCurrentConditions: Bool { !shown.conditions.isEmpty }
+    var hasCurrentConditions: Bool { savable?.conditions.isEmpty == false }
 
-    var showsReplacementNotice: Bool { shown.status != .all || hasCurrentConditions }
+    var showsReplacementNotice: Bool { !shown().isEmpty }
 
     var canSaveCurrentConditions: Bool {
         hasCurrentConditions && !isSaving
@@ -96,12 +111,14 @@ final class SavedTransactionFiltersCoordinator {
     init(
         mutationContext: SavedTransactionFilterMutationContext,
         repository: any SavedTransactionFilterRepositoryProtocol,
-        filters: TransactionFilterSelection,
+        filters: @escaping () -> TransactionFilterSelection,
         defaultFilterStore: (any SpendingDefaultFilterStore)? = nil,
         currency: BudgetCurrency = .usd,
         currentRevisions: @escaping () -> (filters: UInt64, latest: UInt64)? = { (0, 0) },
         loadNames: @escaping () async -> RuleEditorOptions? = { nil },
-        onActiveFilterSaved: @escaping FilterHandler = { _ in },
+        onSaved: @escaping FilterHandler = { _ in },
+        onDeleted: @escaping () -> Void = {},
+        onSetDefault: @escaping FilterHandler = { _ in },
         onApply: @escaping FilterHandler
     ) {
         self.mutationContext = mutationContext
@@ -111,7 +128,9 @@ final class SavedTransactionFiltersCoordinator {
         self.currency = currency
         self.currentRevisions = currentRevisions
         self.loadNames = loadNames
-        self.onActiveFilterSaved = onActiveFilterSaved
+        self.onSaved = onSaved
+        self.onDeleted = onDeleted
+        self.onSetDefault = onSetDefault
         self.onApply = onApply
     }
 
@@ -165,25 +184,28 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     func saveCurrentConditions() async {
-        guard canSaveCurrentConditions else { return }
+        guard canSaveCurrentConditions, let savable else { return }
         let draft = SavedTransactionFilterDraft(
             name: nameDraft.trimmingCharacters(in: .whitespacesAndNewlines),
-            conditions: shown.conditions, join: shown.join
+            conditions: savable.conditions, join: savable.join
         )
         let setsDefault = setsCreatedFilterAsDefault
+        let start = Start(self)
         switch await write(fallback: "The filter was not saved. Try again.", {
             try await repository.createSavedTransactionFilter(context: mutationContext, draft: draft)
         }) {
-        case .saved:
+        case .saved(let filterID):
             nameDraft = ""
             setsCreatedFilterAsDefault = false
-            // Names are unique among live filters.
-            guard let created = filters.first(where: { $0.name == draft.name }) else {
+            guard let created = filters.first(where: { $0.id == filterID }) else {
                 if setsDefault { statusMessage = "Saved. Reopen this list to set it as the default." }
                 return
             }
-            if setsDefault { setDefault(created) }
-            activate(created)
+            guard start.listIsUnchanged(self) else { return }
+            if setsDefault, start.defaultFilterID == defaultFilterID {
+                defaultFilterStore?.setDefaultSpendingFilterID(created.id, budgetID: budgetID)
+            }
+            onSaved(created)
         case .refused(let message): errorMessage = message
         case .abandoned: break
         }
@@ -191,43 +213,64 @@ final class SavedTransactionFiltersCoordinator {
 
     /// Saves the list's changed conditions over the filter they came from.
     func updateActiveFilter() async {
-        guard !isSaving, let filter = modifiedActiveFilter else { return }
-        if case .refused(let message) = await save(shown.conditions, join: shown.join, over: filter) { errorMessage = message }
+        guard !isSaving, let filter = modifiedActiveFilter, let savable else { return }
+        if case .refused(let message) = await save(savable.conditions, join: savable.join, over: filter, listFollows: true) {
+            errorMessage = message
+        }
+    }
+
+    /// What a write started from. Afterwards it may change the list or the default only if nobody else
+    /// has meanwhile. The filter stays saved either way.
+    private struct Start {
+        let listRevision: UInt64
+        let defaultFilterID: String?
+
+        @MainActor
+        init(_ coordinator: SavedTransactionFiltersCoordinator) {
+            listRevision = coordinator.shown().revision
+            defaultFilterID = coordinator.defaultFilterID
+        }
+
+        @MainActor
+        func listIsUnchanged(_ coordinator: SavedTransactionFiltersCoordinator) -> Bool {
+            coordinator.shown().revision == listRevision && coordinator.currentRevisions() != nil
+        }
     }
 
     // MARK: - Spending's default
 
     var offersDefaultFilter: Bool { defaultFilterStore != nil }
 
-    func isDefault(_ filter: SavedTransactionFilter) -> Bool {
-        defaultFilterStore?.defaultSpendingFilterID(budgetID: budgetID) == filter.id
+    private var defaultFilterID: String? { defaultFilterStore?.defaultSpendingFilterID(budgetID: budgetID) }
+
+    func isDefault(_ filter: SavedTransactionFilter) -> Bool { defaultFilterID == filter.id }
+
+    /// Makes the filter what Spending opens with and applies it now, once the list may be replaced. A
+    /// sheet left from an earlier opening of the budget does nothing.
+    func setDefault(_ filter: SavedTransactionFilter) {
+        guard offersDefaultFilter, filter.isSupported, currentRevisions() != nil else { return }
+        onSetDefault(filter)
     }
 
     /// Changes only what Spending opens with, never what the list shows now.
-    func setDefault(_ filter: SavedTransactionFilter) {
-        guard filter.isSupported else { return }
-        defaultFilterStore?.setDefaultSpendingFilterID(filter.id, budgetID: budgetID)
-    }
-
     func removeDefault() {
         defaultFilterStore?.setDefaultSpendingFilterID(nil, budgetID: budgetID)
     }
 
     /// What marks the row of the filter Spending is showing. Nil for the others and on an account's list.
     func activeText(of filter: SavedTransactionFilter) -> String? {
-        guard offersDefaultFilter, hasCurrentConditions, filter.id == activeFilterID else { return nil }
-        return SavedTransactionFilterPresentation.isApplied(filter, filters: shown)
-            ? "Filtering now" : "Filtering now (modified)"
+        guard offersDefaultFilter, filter.id == shown().savedFilterID else { return nil }
+        return shown().isUnsaved(comparedWith: .live(filter)) ? "Filtering now (modified)" : "Filtering now"
     }
 
     // MARK: - Edit
 
     func beginEdit(_ filter: SavedTransactionFilter) {
-        guard filter.isSupported, let conditions = filter.filterConditions, let join = filter.queryJoin else { return }
+        guard filter.isSupported, let draft = TransactionFilterDraft(filter) else { return }
         errorMessage = nil
         filterBeingEdited = SavedTransactionFilterEdit(
             filter: filter,
-            workflow: TransactionFilterWorkflow(conditions: conditions, join: join, currency: currency)
+            workflow: TransactionFilterWorkflow(draft, currency: currency)
         )
     }
 
@@ -235,10 +278,12 @@ final class SavedTransactionFiltersCoordinator {
         filterBeingEdited = nil
     }
 
-    /// Writes the edited conditions over the saved filter. A refusal shows in the editor, which stays open.
+    /// Writes the edited conditions over the saved filter. A refusal shows in the editor, which stays
+    /// open. The list follows only when it showed the filter as it was saved.
     func confirmEdit(_ edit: SavedTransactionFilterEdit) async -> Bool {
         guard !isSaving, let edited = edit.workflow.validatedConditions() else { return false }
-        switch await save(edited, join: edit.workflow.conditionsJoin, over: edit.filter) {
+        let listFollows = shown().isShowing(.saved(edit.filter), comparedWith: lookup(edit.filter.id))
+        switch await save(edited, join: edit.workflow.conditionsJoin, over: edit.filter, listFollows: listFollows) {
         case .saved: return true
         case .refused(let message): edit.workflow.showSaveFailure(message)
         case .abandoned: break
@@ -296,24 +341,21 @@ final class SavedTransactionFiltersCoordinator {
         switch await write(fallback: "The filter was not deleted. Try again.", {
             try await repository.deleteSavedTransactionFilter(context: mutationContext, filterID: filter.id)
         }) {
-        case .saved: if isDefault(filter) { removeDefault() }
+        case .saved: onDeleted()
         case .refused(let message): errorMessage = message
         case .abandoned: break
         }
     }
 
-    /// The list now shows this filter as it was just saved.
-    private func activate(_ filter: SavedTransactionFilter) {
-        shown = shown.replacingConditions(
-            filter.filterConditions ?? [], join: filter.queryJoin ?? .and, savedFilterID: filter.id
-        )
-        onActiveFilterSaved(filter)
+    private func lookup(_ id: String) -> SavedTransactionFilterLookup {
+        filters.first { $0.id == id }.map(SavedTransactionFilterLookup.live) ?? .missing
     }
 
     // MARK: - Writes
 
     private enum WriteOutcome {
-        case saved
+        /// With the ID of the filter that was written.
+        case saved(String?)
         case refused(String)
         /// Cancelled, or the budget session it was made for is gone.
         case abandoned
@@ -322,17 +364,19 @@ final class SavedTransactionFiltersCoordinator {
     private func save(
         _ conditions: [SavedFilterCondition],
         join: TransactionQueryJoin,
-        over filter: SavedTransactionFilter
+        over filter: SavedTransactionFilter,
+        listFollows: Bool
     ) async -> WriteOutcome {
         let update = SavedTransactionFilterUpdate(
             filterID: filter.id, name: nil, conditions: conditions, join: join
         )
+        let start = Start(self)
         let outcome = await write(fallback: "The filter was not changed. Try again.") {
             try await repository.updateSavedTransactionFilter(context: mutationContext, update: update)
         }
-        if case .saved = outcome, filter.id == activeFilterID,
+        if case .saved = outcome, listFollows, start.listIsUnchanged(self),
            let saved = filters.first(where: { $0.id == filter.id }) {
-            activate(saved)
+            onSaved(saved)
         }
         return outcome
     }
@@ -351,14 +395,15 @@ final class SavedTransactionFiltersCoordinator {
         }
         do {
             let result = try await operation()
-            guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return .abandoned }
+            // Closing the sheet does not take back a committed write.
+            guard result.sessionCurrent else { return .abandoned }
             if result.changed, result.filters != nil, let latestAtStart, let latest = currentRevisions()?.latest {
                 changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: latest)
             }
             acceptMutationResult(result)
-            return .saved
+            return .saved(result.filterID)
         } catch {
-            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return .abandoned }
+            guard !error.isCancellation else { return .abandoned }
             return .refused(error.sanitizedMessage(fallback: fallback))
         }
     }

@@ -26,6 +26,7 @@ final class SpendingDefaultFilter {
         }
         let store = state.localFirstStore
         let generation = store.budgetSessionGeneration
+        let revisions = (model.filterSelection.revision, model.searchRevision)
         if store.savedFilters.cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) == nil {
             // A read that loses to a newer one finds the newer list in the cache.
             _ = try? await store.savedFilters.refreshSavedTransactionFilters(budgetID: budgetID)
@@ -34,28 +35,32 @@ final class SpendingDefaultFilter {
         guard !hasOpened, !Task.isCancelled, state.settings.selectedBudgetID == budgetID,
               store.budgetSessionGeneration == generation else { return }
         hasOpened = true
+        DeletedSavedFilter.forget(in: TransactionFilterContext(state), list: model)
+        // Changed and cleared again counts as used, though the list looks untouched.
         guard isUntouched(model, state: state),
+              revisions == (model.filterSelection.revision, model.searchRevision),
               let filter = store.savedFilters.cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) else { return }
         model.open(with: filter, budgetID: budgetID)
     }
 
-    /// The default while the list shows anything else, judged by its conditions and status, not by the
-    /// saved filter they came from. Nil without a default this list can use.
+    /// The default while the list shows anything else, judged by its conditions, not by the saved filter
+    /// they came from. Nil without a default this list can use.
     func filterToRestore(_ model: AccountTransactionsViewModel, state: AppState) -> SavedTransactionFilter? {
         guard let budgetID = state.settings.selectedBudgetID,
               let filterID = state.defaultSpendingFilterID(budgetID: budgetID),
               let filter = state.localFirstStore.savedFilters
                   .cachedSavedTransactionFilter(id: filterID, budgetID: budgetID),
-              filter.isSupported,
-              !SavedTransactionFilterPresentation.isApplied(filter, filters: model.filterSelection) else { return nil }
+              let saved = TransactionFilterDraft(filter),
+              model.filterSelection.chosenPreset != nil || !saved.isSame(as: model.filterSelection.draft) else { return nil }
         return filter
     }
 
-    /// Selects the default as picking it under Saved Filters does.
-    func restore(_ model: AccountTransactionsViewModel, state: AppState) async {
-        guard let filter = filterToRestore(model, state: state) else { return }
-        await model.selectSavedFilter(
-            filter, budgetID: state.settings.selectedBudgetID, repository: state.transactionRepository
+    /// Selects the default as picking it under Saved Filters does, asking first for unsaved conditions.
+    @discardableResult
+    func restore(_ model: AccountTransactionsViewModel, state: AppState) -> Task<Void, Never>? {
+        guard let filter = filterToRestore(model, state: state) else { return nil }
+        return model.filterReplacement.replace(
+            with: .saved(filter), from: .list, in: TransactionFilterContext(state)
         )
     }
 

@@ -123,7 +123,7 @@ struct TransactionFilterWorkflowTests {
              {"field":"payee","op":"contains","value":""}]
             """#)
         #expect(conditions.count == 7)
-        let workflow = TransactionFilterWorkflow(conditions: conditions, join: .or)
+        let workflow = TransactionFilterWorkflow(TransactionFilterDraft(conditions: conditions, join: .or))
         #expect(workflow.preservedConditionSummaries.count == conditions.count)
         #expect(workflow.preservedConditionSummaries.contains { $0.contains("No category") })
         #expect(workflow.validatedConditions() == conditions)
@@ -138,7 +138,7 @@ struct TransactionFilterWorkflowTests {
              {"field":"account","op":"onBudget","value":"abc","type":"id"},
              {"field":"cleared","op":"is","value":true,"type":"boolean"}]
             """#)
-        let workflow = TransactionFilterWorkflow(conditions: conditions)
+        let workflow = TransactionFilterWorkflow(TransactionFilterDraft(conditions: conditions))
         func index(_ condition: Int) throws -> Int {
             try #require(workflow.drafts.firstIndex { $0.source?.id == conditions[condition].id })
         }
@@ -162,7 +162,7 @@ struct TransactionFilterWorkflowTests {
 
     @Test func invalidScalarDraftCannotApplyOrLoseAnySelectedID() {
         var applied = false
-        let workflow = TransactionFilterWorkflow(onApply: { _, _ in applied = true })
+        let workflow = TransactionFilterWorkflow(onApply: { _ in applied = true })
         workflow.drafts[2].identifier.operation = .isEqual
         workflow.toggleSelection("checking", in: workflow.drafts[2].id)
         workflow.toggleSelection("savings", in: workflow.drafts[2].id)
@@ -239,67 +239,67 @@ struct TransactionFilterWorkflowTests {
         #expect(session.state.searchPage == nil)
     }
 
-    @Test func theListNamesItsSavedFilterUntilItIsCleared() async throws {
-        let filter = SavedTransactionFilter.project(
-            id: "big", name: "Big Credits",
-            rawConditionsJSON: #"[{"field":"payee","op":"is","value":"p"},{"field":"amount","op":"gt","value":100}]"#,
-            conditionsOperation: "and", tombstone: false
-        )
-        let conditions = try #require(filter.queryConditions)
-        let model = AccountTransactionsViewModel(scope: .spending)
+    /// More Filters opens with what the list shows, a quick filter as its conditions, and applies only a
+    /// change. The search stays.
+    @Test func moreFiltersOpensWithTheQuickFilterAndAppliesOnlyAChange() throws {
         let repository = AccountTransactionsRecordingRepository()
-        let stored = try #require(filter.filterConditions)
-        func apply(_ conditions: [SavedFilterCondition], _ join: TransactionQueryJoin) async {
-            await model.applyConditions(
-                conditions, join: join, savedFilterID: "big", budgetID: "budget", repository: repository
-            )
-        }
-        func title() -> String { SavedTransactionFilterPresentation.activeTitle(of: filter, filters: model.filterSelection) }
-
+        let model = AccountTransactionsViewModel(scope: .spending)
         model.searchText = " market "
-        await model.selectFilter(.uncleared, budgetID: "budget", repository: repository)
-        await model.applyStructuredConditions(
-            [.category(.equals("old"))], join: .or, savedFilterID: "previous", budgetID: "budget", repository: repository
-        )
-        #expect(model.statusFilter == .uncleared)
-        await model.selectSavedFilter(filter, budgetID: "budget", repository: repository)
-        #expect(model.activeFeedQuery == TransactionFeedQuery(text: "market", conditions: conditions))
-        #expect(model.searchText == " market ")
-        #expect(model.activeSavedFilterID == "big")
-        #expect(title() == "Big Credits")
+        model.changeFilters(budgetID: "budget", repository: repository) { $0.replace(with: .preset(.cleared)) }
+        let presentation = TransactionFilterPresentation()
+        presentation.present(viewModel: model, budgetID: "budget", currency: .usd, repository: repository)
+        let workflow = presentation.workflow
+        #expect(workflow.validatedQueries() == [.flag(.cleared, true), .flag(.reconciled, false)])
+        let before = model.filterSelection
+        #expect(workflow.apply())
+        #expect(model.filterSelection == before)
 
-        await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
-        #expect(model.statusFilter == .cleared)
-        #expect(title() == "Big Credits (modified)")
-        await model.selectFilter(.all, budgetID: "budget", repository: repository)
-        #expect(title() == "Big Credits")
-        await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
-        await apply(stored, .or)
-        #expect(title() == "Big Credits (modified)")
-        await apply([stored[0]], .and)
-        #expect(title() == "Big Credits (modified)")
-        await apply([], .and)
-        #expect(model.activeSavedFilterID == nil)
-        #expect(model.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        let reconciled = try #require(workflow.drafts.firstIndex { $0.field == .reconciled })
+        workflow.drafts[reconciled].flag = nil
+        #expect(workflow.apply())
+        #expect(model.activeFeedQuery == TransactionFeedQuery(text: "market", conditions: [.flag(.cleared, true)]))
+        #expect(model.filterSelection.chosenPreset == nil && model.filterSelection.savedFilterID == nil)
+
+        workflow.resetDraft()
+        #expect(workflow.apply())
+        #expect(model.filterSelection.isEmpty && model.searchText == " market ")
     }
 
-    @Test func applyingStructuredConditionsPreservesOuterStatusAndSearchIdentity() async throws {
+    /// Uncategorized is a scope beside the conditions, also when they are joined with "any".
+    @Test func uncategorizedCanBeNarrowedOrRemovedButNotEdited() throws {
         let repository = AccountTransactionsRecordingRepository()
-        let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
-        model.searchText = " market "
-        await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
-        let conditions: [TransactionQueryCondition] = [.category(.equals("groceries"))]
-        var applied: ([TransactionQueryCondition], TransactionQueryJoin)?
-        let workflow = TransactionFilterWorkflow(conditions: conditions, join: .or, onApply: { applied = ($0, $1) })
-
+        let model = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
+        func open() -> TransactionFilterWorkflow {
+            let presentation = TransactionFilterPresentation()
+            presentation.present(viewModel: model, budgetID: "budget", currency: .usd, repository: repository)
+            return presentation.workflow
+        }
+        model.changeFilters(budgetID: "budget", repository: repository) { $0.replace(with: .preset(.uncategorized)) }
+        let before = model.filterSelection
+        let workflow = open()
+        #expect(workflow.isUncategorized && workflow.validatedConditions() == [])
         #expect(workflow.apply())
-        let command = try #require(applied)
-        await model.applyStructuredConditions(command.0, join: command.1, savedFilterID: nil, budgetID: "budget", repository: repository)
+        #expect(model.filterSelection == before)
 
-        #expect(model.activeFeedQuery.status == .cleared)
-        #expect(model.activeFeedQuery.text == "market")
-        #expect(model.activeFeedQuery.conditions == conditions)
-        #expect(model.activeFeedQuery.conditionsJoin == .or)
+        workflow.addCondition(.cleared)
+        workflow.addCondition(.reconciled)
+        workflow.conditionsJoin = .or
+        #expect(workflow.apply())
+        #expect(model.activeFeedQuery == TransactionFeedQuery(
+            status: .uncategorized, conditionsJoin: .or, conditions: [.flag(.cleared, true), .flag(.reconciled, true)]
+        ))
+
+        let removing = open()
+        removing.removeUncategorized()
+        #expect(model.filterSelection.preset == .uncategorized)
+        #expect(removing.apply())
+        #expect(model.activeFeedQuery.status == .all && model.filterSelection.conditions.count == 2)
+        // With no condition left there is nothing to filter.
+        model.changeFilters(budgetID: "budget", repository: repository) { $0.replace(with: .preset(.uncategorized)) }
+        let emptied = open()
+        emptied.removeUncategorized()
+        #expect(emptied.apply())
+        #expect(model.filterSelection.isEmpty)
     }
 
     @Test(arguments: [false, true])
@@ -329,7 +329,7 @@ struct TransactionFilterWorkflowTests {
         let first = workflow.loadOptions(budgetID: "budget", repository: repository)
         try await repository.waitForOptionsRequest(1, tasks: [first])
 
-        workflow.configure(conditions: SavedFilterCondition.made([.account(.equals("new-account"))]), join: .or, onApply: { _, _ in })
+        workflow.configure(TransactionFilterDraft(conditions: SavedFilterCondition.made([.account(.equals("new-account"))])), onApply: { _ in })
         let second = workflow.loadOptions(budgetID: "budget", repository: repository)
         try await repository.waitForOptionsRequest(2, tasks: [first, second])
         repository.finishOptionsRequest(2, with: options(accountID: "new-account"))
@@ -378,7 +378,7 @@ struct TransactionFilterWorkflowTests {
         workflow.optionSearchText = "New"
         #expect(workflow.visibleOptions(in: workflow.drafts[2]).map(\.id) == ["old-account"])
 
-        workflow.configure(conditions: SavedFilterCondition.made([.account(.equals("missing"))]), join: .and, onApply: { _, _ in })
+        workflow.configure(TransactionFilterDraft(conditions: SavedFilterCondition.made([.account(.equals("missing"))])), onApply: { _ in })
         #expect(workflow.optionSearchText.isEmpty)
         #expect(workflow.accounts.isEmpty)
         #expect(workflow.visibleOptions(in: workflow.drafts[2]) == [

@@ -1,5 +1,11 @@
 import Foundation
 
+/// What the pill over a filtered list names.
+enum TransactionFilterPill: Equatable {
+    case preset(TransactionStatusFilter)
+    case conditions(count: Int, savedFilterTitle: String?, isDefault: Bool)
+}
+
 /// A saved filter's conditions in words, including the ones Actualist cannot run.
 enum SavedTransactionFilterPresentation {
     static func conditionTexts(
@@ -28,23 +34,29 @@ enum SavedTransactionFilterPresentation {
     }
 
     static func name(of filter: SavedTransactionFilter) -> String {
-        filter.name.isEmpty ? "Unnamed Filter" : filter.name
+        displayName(filter.name)
     }
 
-    /// Actual names the active saved filter and marks it once the list's conditions differ from it.
-    /// A status is one more condition in Actual, so picking one after the saved filter marks it too.
-    static func activeTitle(of filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> String {
-        isApplied(filter, filters: filters) ? name(of: filter) : "\(name(of: filter)) (modified)"
+    static func displayName(_ name: String) -> String {
+        name.isEmpty ? "Unnamed Filter" : name
     }
 
-    /// Whether the list shows exactly this filter. A search does not count.
-    static func isApplied(_ filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> Bool {
-        filters.status == .all && !isModified(filter, filters: filters)
-    }
-
-    static func isModified(_ filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> Bool {
-        guard let saved = filter.filterConditions, let join = filter.queryJoin else { return true }
-        return !SavedFilterCondition.areSame(saved, joinedBy: join, filters.conditions, joinedBy: filters.join)
+    /// The list's one filter pill. Actual names the active saved filter too, and marks it once the
+    /// list's conditions differ from it. Nil without a filter.
+    static func pill(
+        _ filters: TransactionFilterSelection, savedAs lookup: SavedTransactionFilterLookup, defaultFilterID: String?
+    ) -> TransactionFilterPill? {
+        guard !filters.isEmpty else { return nil }
+        if let preset = filters.chosenPreset { return .preset(preset) }
+        let title = filters.savedFilterName(lookup).map {
+            filters.isUnsaved(comparedWith: lookup) ? "\($0) (modified)" : $0
+        }
+        return .conditions(
+            // The Uncategorized scope is one more row of the editor.
+            count: filters.conditions.count + (filters.preset == .uncategorized ? 1 : 0),
+            savedFilterTitle: title,
+            isDefault: title != nil && filters.savedFilterID == defaultFilterID
+        )
     }
 
     private static func conditionText(

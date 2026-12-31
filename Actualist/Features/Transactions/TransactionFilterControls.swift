@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct TransactionStatusFilterMenu: View {
-    let selection: TransactionStatusFilter
+    /// Nil while conditions filter the list.
+    let selection: TransactionStatusFilter?
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
     /// Set while Spending's default is available and not applied.
@@ -33,7 +34,7 @@ struct TransactionStatusFilterMenu: View {
 
 private struct TransactionStatusFilterOptions: View {
     let filters: [TransactionStatusFilter]
-    let selection: TransactionStatusFilter
+    let selection: TransactionStatusFilter?
     let onSelect: (TransactionStatusFilter) -> Void
 
     var body: some View {
@@ -55,12 +56,13 @@ private struct TransactionStatusFilterOptions: View {
 struct TransactionStatusFilterIndicator: View {
     let selection: TransactionStatusFilter
     let onSelect: (TransactionStatusFilter) -> Void
+    let onClear: () -> Void
 
     var body: some View {
         TransactionFilterIndicatorRow(
             clearAccessibilityLabel: "Clear \(selection.title) Filter",
             clearAccessibilityIdentifier: "transaction-filter-clear-status",
-            onClear: { onSelect(.all) }
+            onClear: onClear
         ) {
             Menu {
                 TransactionStatusFilterOptions(
@@ -155,31 +157,23 @@ private struct TransactionFilterIndicatorRow<Pill: View>: View {
     }
 }
 
-struct TransactionActiveFilterSections: View {
-    let status: TransactionStatusFilter
-    let structuredConditionCount: Int
-    let savedFilterTitle: String?
-    let isDefaultFilter: Bool
+struct TransactionActiveFilterSection: View {
+    let pill: TransactionFilterPill?
     let onSelectStatus: (TransactionStatusFilter) -> Void
-    let onEditStructured: () -> Void
-    let onClearStructured: () -> Void
+    let onEdit: () -> Void
+    let onClear: () -> Void
 
     var body: some View {
-        Group {
-            if status != .all {
-                Section {
-                    TransactionStatusFilterIndicator(selection: status, onSelect: onSelectStatus)
+        if let pill {
+            Section {
+                switch pill {
+                case .preset(let status):
+                    TransactionStatusFilterIndicator(selection: status, onSelect: onSelectStatus, onClear: onClear)
                         .plainListRow()
-                }
-            }
-            if structuredConditionCount > 0 {
-                Section {
+                case .conditions(let count, let title, let isDefault):
                     TransactionStructuredFilterIndicator(
-                        conditionCount: structuredConditionCount,
-                        savedFilterTitle: savedFilterTitle,
-                        isDefaultFilter: isDefaultFilter,
-                        onEdit: onEditStructured,
-                        onClear: onClearStructured
+                        conditionCount: count, savedFilterTitle: title, isDefaultFilter: isDefault,
+                        onEdit: onEdit, onClear: onClear
                     )
                     .plainListRow()
                 }

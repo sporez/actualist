@@ -6,8 +6,6 @@ struct TransactionFeedActionsMenu: View {
     @Environment(AppState.self) private var appState
     #endif
     let viewModel: AccountTransactionsViewModel
-    let budgetID: String?
-    let repository: any TransactionRepositoryProtocol
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
     let onRestoreDefault: (() -> Void)?
@@ -17,8 +15,6 @@ struct TransactionFeedActionsMenu: View {
         Menu {
             TransactionFeedFilterMenu(
                 viewModel: viewModel,
-                budgetID: budgetID,
-                repository: repository,
                 onMoreFilters: onMoreFilters,
                 onSavedFilters: onSavedFilters,
                 onRestoreDefault: onRestoreDefault

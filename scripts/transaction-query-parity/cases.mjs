@@ -168,6 +168,45 @@ const CLEARANCE_WORLD = {
   ].map(([id, fields], index) => row(id, { account: 'acct-clearance', date: 20260901, notes: id, sortOrder: 1400 - index * 100, ...fields })),
 };
 
+// The rows on which the Uncategorized list and `category is` (nothing) disagree, and split families
+// whose lines match different sides of a filter.
+const UNCATEGORIZED_WORLD = {
+  accounts: [
+    { id: 'acct-un-on', name: 'Checking', offbudget: false },
+    { id: 'acct-un-on-2', name: 'Savings', offbudget: false },
+    { id: 'acct-un-off', name: 'Brokerage', offbudget: true },
+  ],
+  payees: [
+    { id: 'payee-un-shop', name: 'Shop' },
+    { id: 'payee-un-to-on', name: '', transferAccount: 'acct-un-on-2' },
+    { id: 'payee-un-to-off', name: '', transferAccount: 'acct-un-off' },
+  ],
+  payeeMappings: [],
+  categories: [{ id: 'category-un-food', name: 'Food' }],
+  categoryMappings: [],
+  transactions: [
+    ['t-un-cleared', { payee: 'payee-un-shop', cleared: 1 }],
+    ['t-un-uncleared', { payee: 'payee-un-shop' }],
+    ['t-un-large', { amount: -900 }],
+    ['t-un-other-account', { account: 'acct-un-on-2', cleared: 1 }],
+    ['t-un-categorized', { category: 'category-un-food', payee: 'payee-un-shop', cleared: 1 }],
+    ['t-un-off-budget', { account: 'acct-un-off', cleared: 1 }],
+    ['t-un-transfer-off', { payee: 'payee-un-to-off', transferID: 't-un-elsewhere', cleared: 1 }],
+    ['t-un-transfer-on', { payee: 'payee-un-to-on', transferID: 't-un-elsewhere', cleared: 1 }],
+    ['t-un-unlinked-transfer-on', { payee: 'payee-un-to-on', cleared: 1 }],
+    ['t-un-both-parent', { amount: -300, isParent: true }],
+    ['t-un-both-child', { isChild: true, parentID: 't-un-both-parent', cleared: 1 }],
+    ['t-un-both-sibling', { amount: -200, isChild: true, parentID: 't-un-both-parent', category: 'category-un-food' }],
+    ['t-un-apart-parent', { amount: -300, isParent: true }],
+    ['t-un-apart-child', { isChild: true, parentID: 't-un-apart-parent' }],
+    ['t-un-apart-sibling', { amount: -200, isChild: true, parentID: 't-un-apart-parent', category: 'category-un-food', cleared: 1 }],
+    ['t-un-either-parent', { amount: -1100, isParent: true }],
+    ['t-un-either-child', { amount: -900, isChild: true, parentID: 't-un-either-parent' }],
+    ['t-un-either-sibling', { amount: -200, isChild: true, parentID: 't-un-either-parent', category: 'category-un-food', cleared: 1 }],
+    ['t-un-deleted', { cleared: 1, tombstone: true }],
+  ].map(([id, fields], index) => row(id, { account: 'acct-un-on', date: 20260901, notes: id, sortOrder: 2000 - index * 100, ...fields })),
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -192,6 +231,7 @@ export const WORLDS = {
   'deleted-payee': DELETED_PAYEE_WORLD,
   names: NAMES_WORLD,
   clearance: CLEARANCE_WORLD,
+  uncategorized: UNCATEGORIZED_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -543,15 +583,64 @@ function roundTripCases() {
   ];
 }
 
+// ---------------------------------------------------------------- picking and deleting filters
+
+// Drives the page. `lists` holds every condition list a step can leave it with; the page's compile
+// request fails the run for any other.
+function selectionCases() {
+  const since = dateCondition('gte', '2026-09-20');
+  const savings = idCondition('account', 'is', 'acct-on-2');
+  const checking = idCondition('account', 'is', 'acct-on-1');
+  const exactShop = idCondition('payee', 'is', 'payee-exact');
+  const otherPayee = idCondition('payee', 'isNot', 'payee-exact');
+  const recent = { name: 'Recent savings', conditions: [since, savings], conditionsOp: 'and' };
+  const either = {
+    name: 'Merchant or asset', conditionsOp: 'or',
+    conditions: [idCondition('payee', 'is', 'payee-target'), idCondition('account', 'is', 'acct-off')],
+  };
+  const selectionCase = (id, description, steps, lists = []) => ({
+    id: `selection-${id}`, gate: 'Q5', family: 'selection', source: 'named', description, seed: null, oracleOnly: null,
+    world: 'query', kind: 'selection', filters: [recent, either], steps,
+    lists: [recent.conditions, either.conditions, ...lists],
+  });
+  return [
+    selectionCase('add-and-change-condition', 'a condition added to an active saved filter, then changed',
+      [{ do: 'saved', filter: 0 }, { do: 'add', condition: exactShop }, { do: 'change', from: exactShop, to: otherPayee }],
+      [[since, savings, exactShop], [since, savings, otherPayee]]),
+    selectionCase('saved-replaces-saved', 'a saved filter picked while another is active and unchanged',
+      [{ do: 'saved', filter: 0 }, { do: 'saved', filter: 1 }]),
+    selectionCase('saved-replaces-unsaved', 'a saved filter picked over unsaved conditions',
+      [{ do: 'add', condition: checking }, { do: 'saved', filter: 1 }], [[checking]]),
+    selectionCase('delete-active', 'the active saved filter deleted from its own menu',
+      [{ do: 'saved', filter: 1 }, { do: 'delete-active' }]),
+  ];
+}
+
+// Actual's Uncategorized page, plain and with conditions applied to it. `accountID` adds Actual's own
+// account filter to the page's query, as an account's list narrows it here.
+function uncategorizedCases() {
+  const conditionsByName = {
+    plain: [[], 'and'],
+    'cleared-yes': [[flag('cleared', true)], 'and'],
+    'shop-and-cleared-no': [[idCondition('payee', 'is', 'payee-un-shop'), flag('cleared', false)], 'and'],
+    'cleared-yes-or-large': [[flag('cleared', true), amountCondition('lt', -500)], 'or'],
+  };
+  return Object.entries(conditionsByName).flatMap(([id, [conditions, conditionsOp]]) => [null, 'acct-un-on'].map(accountID => ({
+    id: `uncategorized-${id}-${accountID === null ? 'everywhere' : 'in-account'}`, gate: 'Q5', family: 'uncategorized',
+    source: 'named', description: `the uncategorized page, ${id.replaceAll('-', ' ')}`, seed: null, oracleOnly: null,
+    world: 'uncategorized', kind: 'uncategorized', conditions, conditionsOp, accountID,
+  })));
+}
+
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'opened', 'roundtrip'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'opened', 'roundtrip', 'selection', 'uncategorized'];
 
 export function buildPlan() {
   const cases = [
     ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
-    ...clearanceCases(), ...openedCases(), ...roundTripCases(),
+    ...clearanceCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
   ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }
@@ -624,6 +713,18 @@ export function expectationFailures(record, planCase) {
       if (record[side].compiled.errors.length > 0) failures.push(`${side}: compile errors: ${JSON.stringify(record[side].compiled.errors)}`);
       if (canonicalJSON(record[side].conditions) !== canonicalJSON(planCase[side].conditions)) failures.push(`${side}: conditions differ from the plan`);
     }
+  }
+  if (planCase.kind === 'selection') {
+    if (record.steps.length !== planCase.steps.length) failures.push('not every step was recorded');
+    for (const step of record.steps) {
+      if (!step.queried || !Array.isArray(step.physical?.ids)) failures.push(`${step.do}: no settled list`);
+    }
+    const deletions = planCase.steps.filter(step => step.do === 'delete-active').length;
+    if (record.deletions.length !== deletions) failures.push(`${record.deletions.length} filters deleted, planned ${deletions}`);
+  }
+  if (planCase.kind === 'uncategorized') {
+    if (!record.page.queried || !Array.isArray(record.page.physical?.ids)) failures.push('no settled list');
+    if (record.page.conditions?.length !== planCase.conditions.length) failures.push('the page does not hold the planned conditions');
   }
   if (planCase.kind === 'filter-create') {
     if (record.filter.outcome === 'other-error') failures.push(`unclassified filter-create error: ${record.filter.error}`);

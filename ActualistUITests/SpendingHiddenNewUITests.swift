@@ -40,6 +40,16 @@ final class SpendingHiddenNewUITests: XCTestCase {
         for id in Self.onBudget { XCTAssertEqual(app.buttons["transaction-row-\(id)"].value as? String, "New") }
         attachAppScreenshot(named: "hidden-new-indicator-\(layoutName(in: app))", app: app)
 
+        // A status in the default's place hides others, and changing filters marks nothing.
+        chooseFilter("Uncleared", in: app)
+        assertIndicator("4 new transactions hidden by filters", below: app.buttons["transaction-filter-status"], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+        assertPending(4, in: app)
+        attachAppScreenshot(named: "hidden-new-status-\(layoutName(in: app))", app: app)
+        chooseFilter("transaction-restore-default", in: app)
+        assertIndicator("2 new transactions hidden by filters", in: app)
+        assertPending(4, in: app)
+
         // Leaving marks the two that were on screen, and never the hidden ones.
         select("Reports", in: app)
         XCTAssertTrue(app.navigationBars["Reports"].waitForExistence(timeout: 8))
@@ -93,12 +103,21 @@ final class SpendingHiddenNewUITests: XCTestCase {
         app.buttons["transaction-filter-edit-structured"]
     }
 
-    private func assertIndicator(_ label: String, in app: XCUIApplication) {
+    private func chooseFilter(_ item: String, in app: XCUIApplication) {
+        app.buttons["transaction-actions-menu"].tap()
+        app.buttons["Filter Transactions"].tap()
+        app.buttons[item].tap()
+    }
+
+    private func assertIndicator(_ label: String, below pill: XCUIElement? = nil, in app: XCUIApplication) {
         XCTAssertTrue(indicator(in: app).waitForExistence(timeout: 8))
-        XCTAssertEqual(indicator(in: app).label, label)
+        let counted = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", label), object: indicator(in: app)
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [counted], timeout: 8), .completed, indicator(in: app).label)
         XCTAssertTrue(indicator(in: app).isHittable)
         XCTAssertGreaterThanOrEqual(indicator(in: app).frame.height, 44)
-        XCTAssertGreaterThanOrEqual(indicator(in: app).frame.minY, activeFilter(in: app).frame.maxY)
+        XCTAssertGreaterThanOrEqual(indicator(in: app).frame.minY, (pill ?? activeFilter(in: app)).frame.maxY)
     }
 
     private func assertPending(_ count: Int, in app: XCUIApplication) {

@@ -3,7 +3,8 @@ import Testing
 @testable import Actualist
 
 /// Replays the Transaction Query oracle contract (Q1 conditions, Q2 saved filters, Q3 split families, the
-/// split modes, and Q4 stored filters opened on the account page and edited here) through the production query and saved-filter paths. The compared and excluded
+/// split modes, Q4 stored filters opened on the account page and edited here, and Q5 filters picked,
+/// changed and deleted there and the uncategorized page) through the production query and saved-filter paths. The compared and excluded
 /// fields are documented in `TransactionQueryOracleReplaySupport.swift` and
 /// `scripts/transaction-query-parity/README.md`. The partition test accounts for every fixture case.
 @MainActor
@@ -254,6 +255,24 @@ struct TransactionQueryOracleReplayTests {
         "roundtrip-amount-range-first-bound",
     ]
 
+    nonisolated private static let selectionCaseIDs = [
+        "selection-add-and-change-condition",
+        "selection-saved-replaces-saved",
+        "selection-saved-replaces-unsaved",
+        "selection-delete-active",
+    ]
+
+    nonisolated private static let uncategorizedCaseIDs = [
+        "uncategorized-plain-everywhere",
+        "uncategorized-plain-in-account",
+        "uncategorized-cleared-yes-everywhere",
+        "uncategorized-cleared-yes-in-account",
+        "uncategorized-shop-and-cleared-no-everywhere",
+        "uncategorized-shop-and-cleared-no-in-account",
+        "uncategorized-cleared-yes-or-large-everywhere",
+        "uncategorized-cleared-yes-or-large-in-account",
+    ]
+
     /// The drafts that came from the filter, in the order the editor lists them.
     private static func index(_ condition: Int, in workflow: TransactionFilterWorkflow) throws -> Int {
         let seeded = workflow.drafts.indices.filter { workflow.drafts[$0].source != nil }
@@ -263,6 +282,7 @@ struct TransactionQueryOracleReplayTests {
     private static var replayedCaseIDs: [String] {
         queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs + openedRangeCaseIDs
             + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
+            + selectionCaseIDs + uncategorizedCaseIDs
     }
 
     @Test func fixtureMatchesThePinnedOracle() throws {
@@ -365,6 +385,52 @@ struct TransactionQueryOracleReplayTests {
             edit: try #require(Self.roundTripEdits[caseID]), makeDirectory: Self.makeDirectory
         )
         Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedRoundTrip(entry), actual: actual)
+    }
+
+    /// A quick filter is not among these cases. Actual has none; adding a condition there is what More
+    /// Filters does here. `TransactionFilterReplacementTests` covers quick filters.
+    @Test(arguments: selectionCaseIDs)
+    func replaysSelectionCase(caseID: String) async throws {
+        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "steps").entry(caseID)
+        let expected = try TransactionQueryOracleReplay.expectedSelection(entry)
+        let (steps, deletions) = try await TransactionQueryOracleReplay.replaySelection(
+            entry, planned: OracleJSON.objects(entry["planned"], "planned"),
+            world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
+        )
+        try #require(steps.count == expected.count)
+        for (index, step) in steps.enumerated() {
+            let place = "\(caseID) step \(index + 1)"
+            if step.action == "delete-active" {
+                // Strict: the name is gone in both, and here every row and condition stays.
+                let before = steps[index - 1].state
+                #expect(step.state.field("savedFilterID") == .null && expected[index].field("savedFilterID") == .null)
+                for field in ["conditions", "join", "rows"] { #expect(step.state.field(field) == before.field(field), "\(place)") }
+                withKnownIssue("OP-282: deleting the active saved filter keeps its rows as unsaved conditions, where Actual clears the list") {
+                    #expect(step.state == expected[index], "\(place)")
+                }
+                continue
+            }
+            // Only the pick over unsaved conditions asks.
+            #expect((step.beforeAnswer != nil) == (caseID == "selection-saved-replaces-unsaved" && index == 1), "\(place)")
+            if let beforeAnswer = step.beforeAnswer {
+                #expect(beforeAnswer == steps[index - 1].state, "\(place)")
+                withKnownIssue("OP-283: a saved filter picked over unsaved conditions asks first, where Actual replaces them at once") {
+                    #expect(beforeAnswer == expected[index], "\(place)")
+                }
+            }
+            Self.assertReplay(place, expected: expected[index], actual: step.state)
+        }
+        #expect(deletions == (try TransactionQueryOracleReplay.expectedDeletions(entry)))
+    }
+
+    @Test(arguments: uncategorizedCaseIDs)
+    func replaysUncategorizedCase(caseID: String) async throws {
+        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "page").entry(caseID)
+        let actual = try await TransactionQueryOracleReplay.replayUncategorized(
+            entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
+        )
+        let expected = try TransactionQueryOracleReplay.expectedQuery(OracleJSON.object(entry["page"], "page"))
+        Self.assertReplay(caseID, expected: expected, actual: actual)
     }
 
     private static func opened(

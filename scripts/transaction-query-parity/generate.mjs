@@ -204,25 +204,46 @@ function runRunner(packageRelative, template, runnerName, input) {
 
 const started = Date.now();
 const output = runRunner('packages/loot-core', 'oracle-runner.template', 'transaction-query-oracle.test.ts', plan);
-// The stored filters are then opened on the real account page, and the page's own last query is run
-// over the same rows.
-const opened = output.records.filter(record => record.kind === 'opened');
+// The filters are then opened, picked and deleted on the real account page, and the page's own last
+// query of each step is run over the same rows.
+const pagePlan = output.records.filter(record => record.pageInput).map(record => {
+  const { filters } = record.pageInput;
+  if (record.kind === 'selection') {
+    const planned = plan.cases.find(planCase => planCase.id === record.id);
+    return { record, steps: planned.steps.map(step => (step.do === 'saved' ? { do: 'saved', filterID: record.filterIDs[step.filter] } : step)) };
+  }
+  const steps = filters.map(filter => ({ do: 'saved', filterID: filter.id }));
+  return record.kind === 'uncategorized'
+    ? { record, steps, path: '/accounts/uncategorized', accountID: record.accountID }
+    : { record, steps };
+});
 const pages = runRunner('packages/desktop-client', 'page-runner.template', 'transaction-query-page.test.tsx', {
-  cases: opened.map(record => ({
-    id: record.id, input: record.pageInput, steps: [{ do: 'saved', filterID: record.pageInput.filters[0].id }],
-  })),
+  cases: pagePlan.map(({ record, ...item }) => ({ id: record.id, input: record.pageInput, ...item })),
 });
-const settled = opened.map((record, index) => ({ record, state: pages[index].steps.at(-1) }));
-const queried = settled.filter(({ state }) => state.queried);
-const rows = runRunner('packages/loot-core', 'rows-runner.template', 'transaction-query-rows.test.ts', {
-  worlds: output.worlds, queries: queried.map(({ record, state }) => ({ world: record.world, query: state.query })),
-});
-queried.forEach(({ state }, index) => Object.assign(state, rows[index]));
-for (const { record, state } of settled) {
+const listed = [];
+pagePlan.forEach(({ record }, index) => {
+  const { steps, accountFilter } = pages[index];
+  const planned = steps.slice(1);
+  const clean = ({ do: action, deletes: _deletes, ...state }) => ({ do: action, ...state });
   delete record.pageInput;
-  const { do: _step, deletes: _deletes, ...page } = state;
-  record.page = page;
-}
+  if (record.kind === 'selection') {
+    const deleted = steps.at(-1).deletes;
+    record.steps = planned.map(clean);
+    record.deletions = deleted.map(id => ({ id, messages: record.deletionMessages[id] }));
+    delete record.deletionMessages;
+    delete record.filterIDs;
+  } else {
+    const { do: _action, ...page } = clean(steps.at(-1));
+    record.page = page;
+  }
+  for (const state of record.steps ?? [record.page]) {
+    if (state.queried) listed.push({ state, world: record.world, accountFilter });
+  }
+});
+const rows = runRunner('packages/loot-core', 'rows-runner.template', 'transaction-query-rows.test.ts', {
+  worlds: output.worlds, queries: listed.map(({ state, world, accountFilter }) => ({ world, query: state.query, accountFilter })),
+});
+listed.forEach(({ state }, index) => Object.assign(state, rows[index]));
 assertPinnedOracle(checkout, 'after generating');
 const oracleSeconds = Math.round((Date.now() - started) / 1000);
 

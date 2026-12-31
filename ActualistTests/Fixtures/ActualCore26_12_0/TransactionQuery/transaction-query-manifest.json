@@ -7,24 +7,24 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-query-parity/generate.mjs",
-    "sha256": "9544519509e5dce255ee102629e7dbe961c68a7d9e3a98074fe0570edaff5a1f"
+    "sha256": "a4aa369e7c1e7b5c66f49a679382ca86005203ebe61b40a9fc99fc3036c48fdb"
   },
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "0baf02e640c326aaf5bcb411aa47a3bd8033665f9b71dd25d80756ab6fcf13c9"
+      "sha256": "8b9b8ba188624fb23de12e00f0ac427d1db34d3f0d0f085f98ec20a9a58165d8"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
-      "sha256": "127ebbf5b4d05e3234b08dd157de299ae9d35a2a636307e027f9854e4c9e4cad"
+      "sha256": "8f2a12f50716a97fcf05c6567ef24b7ea55c3c73e582460b1d00ce5a217ee403"
     },
     {
       "path": "scripts/transaction-query-parity/page-runner.template",
-      "sha256": "9801c6d4cf1b59581c8347bb4c6a541b5baab83ec6e8dd030b470b37a10d164f"
+      "sha256": "8c67d8c2d4d62219491ef282909d3f5c37bcd4a6a728ce89226426ad0b17cade"
     },
     {
       "path": "scripts/transaction-query-parity/rows-runner.template",
-      "sha256": "502075bb2d006dc741914128d5320aa91bbec453a01809cc47e5349a6ebf56ae"
+      "sha256": "2380b9d4c8f3479345aa348b0fbebbf2c0522e044aa272ce75b755c8e62be4ec"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -49,9 +49,11 @@
     "display": 1,
     "clearance": 15,
     "opened": 90,
-    "roundtrip": 7
+    "roundtrip": 7,
+    "selection": 4,
+    "uncategorized": 8
   },
-  "caseCount": 195,
+  "caseCount": 207,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
   "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
   "scope": "synthetic local data only; no server round trip",
@@ -170,8 +172,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "8bb5d53dcd8f140afe733fd6013a3ca0f8de690ca7d90de4782159c84f561dc2",
-      "caseCount": 195,
+      "sha256": "5521df289cd5e12902fae49b7040bcd8efc1d1d5a96d6b4182adc95c1a4e7f5a",
+      "caseCount": 207,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -367,7 +369,19 @@
         "roundtrip-remove-first-on-budget",
         "roundtrip-second-duplicate-changed",
         "roundtrip-date-range-second-bound",
-        "roundtrip-amount-range-first-bound"
+        "roundtrip-amount-range-first-bound",
+        "selection-add-and-change-condition",
+        "selection-saved-replaces-saved",
+        "selection-saved-replaces-unsaved",
+        "selection-delete-active",
+        "uncategorized-plain-everywhere",
+        "uncategorized-plain-in-account",
+        "uncategorized-cleared-yes-everywhere",
+        "uncategorized-cleared-yes-in-account",
+        "uncategorized-shop-and-cleared-no-everywhere",
+        "uncategorized-shop-and-cleared-no-in-account",
+        "uncategorized-cleared-yes-or-large-everywhere",
+        "uncategorized-cleared-yes-or-large-in-account"
       ]
     },
     {

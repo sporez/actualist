@@ -22,6 +22,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect, test, vi } from 'vitest';
 
 import { Account } from '#components/accounts/Account';
+import { accountFilter } from '#queries';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
 
@@ -186,8 +187,11 @@ test('drives the real account page through every case', async () => {
     const view = render(
       <TestProviders queryClient={client} store={store}>
         <SpreadsheetProvider>
-          <MemoryRouter initialEntries={['/accounts']}>
-            <Routes><Route path="/accounts" element={<Account />} /></Routes>
+          <MemoryRouter initialEntries={[item.path ?? '/accounts']}>
+            <Routes>
+              <Route path="/accounts" element={<Account />} />
+              <Route path="/accounts/:id" element={<Account />} />
+            </Routes>
           </MemoryRouter>
         </SpreadsheetProvider>
       </TestProviders>,
@@ -205,7 +209,7 @@ test('drives the real account page through every case', async () => {
     }
     view.unmount();
     await clearServer();
-    records.push({ id: item.id, steps });
+    records.push({ id: item.id, steps, accountFilter: item.accountID ? accountFilter(item.accountID) : null });
   }
   expect(records.length).toBe(plan.cases.length);
   writeFileSync(outputPath, JSON.stringify(records));

@@ -69,6 +69,7 @@ struct SpendingHiddenNewTransactionsTests {
                 budgetID: "group-1", changeRevision: nil, repository: state.transactionRepository
             )
             await visit.model.selectFilter(query.status, budgetID: "group-1", repository: state.transactionRepository)
+            guard query.hasStructuredConditions else { return }
             await visit.model.applyStructuredConditions(
                 query.conditions, join: query.conditionsJoin, savedFilterID: nil,
                 budgetID: "group-1", repository: state.transactionRepository
@@ -192,6 +193,38 @@ struct SpendingHiddenNewTransactionsTests {
         #expect(fixture.badges.last == 3)
         await fixture.refreshHidden()
         #expect(fixture.shown.isEmpty)
+    }
+
+    /// A missing flag counts as no for a quick filter and matches no condition, so the three lists differ.
+    /// Only `family` has both. Switching counts again and marks nothing.
+    @Test func aQuickFilterItsConditionsAndASavedCopyEachHideTheirOwn() async throws {
+        let fixture = try await Fixture(fixtures)
+        let (model, repository) = (fixture.visit.model, fixture.state.transactionRepository)
+        let database = try #require(fixture.bundle.store.database)
+        _ = try await database.applyRemoteSyncMessages([
+            fixtures.remoteMessage(index: 1, row: "family", column: "reconciled", value: .int(0))
+        ])
+        try await fixture.makeNew("txn", "dinner", "old", "family")
+        await fixture.filter(.init(status: .uncleared))
+        await fixture.refreshHidden()
+        #expect(fixture.shown == ["dinner"])
+
+        let conditions = TransactionFilterDraft(preset: .uncleared)
+        await model.changeFilters(budgetID: "group-1", repository: repository) { $0.apply(conditions) }?.value
+        #expect(fixture.shown.isEmpty)
+        await fixture.refreshHidden()
+        #expect(fixture.shown == ["txn", "dinner", "old"])
+        #expect(fixture.rows().map(\.id) == ["family"])
+
+        await model.selectSavedFilter(
+            .saved("copy", conditions.conditions.map(\.query)), budgetID: "group-1", repository: repository
+        )
+        await fixture.refreshHidden()
+        #expect(fixture.shown == ["txn", "dinner", "old"])
+        await model.selectFilter(.uncleared, budgetID: "group-1", repository: repository)
+        await fixture.refreshHidden()
+        #expect(fixture.shown == ["dinner"])
+        #expect(fixture.pending == ["txn", "dinner", "old", "family"] && fixture.badges.isEmpty)
     }
 
     @Test func aSecondTapWhileTheFirstRunsDoesNothing() async throws {

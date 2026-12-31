@@ -12,13 +12,15 @@ struct TransactionFilterOption: Identifiable, Hashable {
 @MainActor
 @Observable
 final class TransactionFilterWorkflow {
-    typealias ApplyHandler = ([SavedFilterCondition], TransactionQueryJoin) -> Void
+    typealias ApplyHandler = (TransactionFilterDraft) -> Void
 
     var conditionsJoin: TransactionQueryJoin = .and
     /// One draft per field, in field order, plus any further condition on the same field after it.
     var drafts = TransactionFilterField.allCases.map(TransactionFilterConditionDraft.init(field:)) {
         didSet { validationMessage = nil }
     }
+    /// Whether the list's Uncategorized scope is still there. It can be removed, not edited.
+    private(set) var isUncategorized = false
     private(set) var accounts: [TransactionFilterOption] = []
     private(set) var payees: [TransactionFilterOption] = []
     private(set) var categories: [TransactionFilterOption] = []
@@ -31,25 +33,25 @@ final class TransactionFilterWorkflow {
     private var seededConditions: [SavedFilterCondition] = []
     /// Those the controls cannot show. They stay as they are.
     private var preservedConditions: [SavedFilterCondition] = []
+    /// What the editor opened with. Applying the same again changes nothing.
+    private var seed = TransactionFilterDraft()
     private var currency: BudgetCurrency = .usd
     @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var optionLoadTask: Task<Void, Never>?
-    @ObservationIgnored private var onApply: ApplyHandler = { _, _ in }
+    @ObservationIgnored private var onApply: ApplyHandler = { _ in }
 
     var preservedConditionSummaries: [String] { preservedConditions.map { conditionSummary($0.query) } }
 
     init(
-        conditions: [SavedFilterCondition] = [],
-        join: TransactionQueryJoin = .and,
+        _ draft: TransactionFilterDraft = TransactionFilterDraft(),
         currency: BudgetCurrency = .usd,
-        onApply: @escaping ApplyHandler = { _, _ in }
+        onApply: @escaping ApplyHandler = { _ in }
     ) {
-        configure(conditions: conditions, join: join, currency: currency, onApply: onApply)
+        configure(draft, currency: currency, onApply: onApply)
     }
 
     func configure(
-        conditions: [SavedFilterCondition],
-        join: TransactionQueryJoin,
+        _ draft: TransactionFilterDraft,
         currency: BudgetCurrency = .usd,
         onApply: @escaping ApplyHandler
     ) {
@@ -57,12 +59,14 @@ final class TransactionFilterWorkflow {
         self.onApply = onApply
         self.currency = currency
         resetDraft()
-        conditionsJoin = join
+        seed = draft
+        conditionsJoin = draft.join
+        isUncategorized = draft.isUncategorized
         accounts = []
         payees = []
         categories = []
         optionSearchText = ""
-        hydrate(conditions)
+        hydrate(draft.conditions)
     }
 
     @discardableResult
@@ -169,8 +173,15 @@ final class TransactionFilterWorkflow {
 
     func apply() -> Bool {
         guard let conditions = validatedConditions() else { return false }
-        onApply(conditions, conditionsJoin)
+        let draft = TransactionFilterDraft(
+            conditions: conditions, join: conditionsJoin, isUncategorized: isUncategorized
+        )
+        if draft != seed { onApply(draft) }
         return true
+    }
+
+    func removeUncategorized() {
+        isUncategorized = false
     }
 
     /// The edited conditions, or nil after showing what has to be fixed.
@@ -201,6 +212,7 @@ final class TransactionFilterWorkflow {
         seededConditions.removeAll()
         preservedConditions.removeAll()
         conditionsJoin = .and
+        isUncategorized = false
         errorMessage = nil
         validationMessage = nil
     }

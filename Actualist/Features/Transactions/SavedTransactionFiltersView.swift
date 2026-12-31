@@ -142,7 +142,7 @@ struct SavedTransactionFiltersView: View {
                         .accessibilityIdentifier("saved-transaction-filter-create-default")
                 }
             } else {
-                Text("Set filters under More Filters to save them here.")
+                Text(coordinator.unsavableText ?? "Set filters under More Filters to save them here.")
                     .font(.subheadline)
                     .foregroundStyle(ActualistTheme.secondaryText)
             }

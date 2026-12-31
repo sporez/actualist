@@ -82,22 +82,25 @@ struct AccountTransactionsView: View {
         )
     }
 
-    private var activeSavedFilterTitle: String? {
-        guard let budgetID, let filterID = viewModel.activeSavedFilterID,
-              let filter = appState.localFirstStore.savedFilters
-                  .cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) else { return nil }
-        return SavedTransactionFilterPresentation.activeTitle(of: filter, filters: viewModel.filterSelection)
-    }
+    private var filterContext: TransactionFilterContext? { TransactionFilterContext(appState) }
 
-    private var activeFilterIsDefault: Bool {
-        guard scope == .spending, let budgetID, let filterID = viewModel.activeSavedFilterID else { return false }
-        return appState.defaultSpendingFilterID(budgetID: budgetID) == filterID
+    private var filterPill: TransactionFilterPill? {
+        let filters = viewModel.filterSelection
+        return SavedTransactionFilterPresentation.pill(
+            filters,
+            savedAs: filterContext?.activeFilter(of: filters) ?? .unknown,
+            defaultFilterID: scope == .spending ? budgetID.flatMap { appState.defaultSpendingFilterID(budgetID: $0) } : nil
+        )
     }
 
     private var restoreDefaultFilter: (() -> Void)? {
         guard let spendingVisit,
               spendingVisit.defaultFilter.filterToRestore(viewModel, state: appState) != nil else { return nil }
-        return { Task { await spendingVisit.defaultFilter.restore(viewModel, state: appState) } }
+        return { spendingVisit.defaultFilter.restore(viewModel, state: appState) }
+    }
+
+    private func replaceFilter(_ filter: TransactionStatusFilter) {
+        viewModel.filterReplacement.replace(with: .preset(filter), from: .list, in: filterContext)
     }
 
     private var presentTransactionFilters: () -> Void {
@@ -189,24 +192,11 @@ struct AccountTransactionsView: View {
             }
 
             if scope.categoryDetails == nil {
-                TransactionActiveFilterSections(
-                    status: viewModel.statusFilter,
-                    structuredConditionCount: viewModel.filterSelection.conditions.count,
-                    savedFilterTitle: activeSavedFilterTitle,
-                    isDefaultFilter: activeFilterIsDefault,
-                    onSelectStatus: { filter in
-                        Task {
-                            await viewModel.selectFilter(filter, budgetID: budgetID, repository: transactionRepository)
-                        }
-                    },
-                    onEditStructured: presentTransactionFilters,
-                    onClearStructured: {
-                        Task {
-                            await viewModel.applyConditions(
-                                [], join: .and, savedFilterID: nil, budgetID: budgetID, repository: transactionRepository
-                            )
-                        }
-                    }
+                TransactionActiveFilterSection(
+                    pill: filterPill,
+                    onSelectStatus: replaceFilter,
+                    onEdit: presentTransactionFilters,
+                    onClear: { replaceFilter(.all) }
                 )
             }
 
@@ -404,8 +394,6 @@ struct AccountTransactionsView: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             TransactionFeedActionsMenu(
                                 viewModel: viewModel,
-                                budgetID: budgetID,
-                                repository: transactionRepository,
                                 onMoreFilters: presentTransactionFilters,
                                 onSavedFilters: presentSavedTransactionFilters,
                                 onRestoreDefault: restoreDefaultFilter,
@@ -509,6 +497,7 @@ struct AccountTransactionsView: View {
             reconciliationCoordinator.reconcileContext(reconciliationIdentity)
         }
         .onDisappear {
+            viewModel.filterReplacement.withdraw(from: .list)
             reconciliationCoordinator.cancel()
             transactionBatchPresentation.feedDidDisappear()
             if let spendingVisit {
@@ -537,7 +526,9 @@ struct AccountTransactionsView: View {
             )
         }
         .modifier(AccountLifecyclePresentationHost(coordinator: lifecycleCoordinator))
-        .modifier(TransactionFilterPresentationHost(presentation: transactionFilterPresentation))
+        .modifier(TransactionFilterPresentationHost(
+            presentation: transactionFilterPresentation, viewModel: viewModel, asksHere: spendingVisit == nil
+        ))
         .modifier(TransactionScheduleConversionPresentationHost(
             coordinator: scheduleConversionCoordinator,
             onCurrentSessionCommitted: onChanged

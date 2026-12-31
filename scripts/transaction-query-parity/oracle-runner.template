@@ -326,6 +326,36 @@ async function runCase(planCase) {
       conditions: planCase.conditions, conditionsOp: planCase.conditionsOp, dropped: planCase.dropped,
       compiled, filter, pageInput: { filters: stored, compiled: [{ conditions: stored[0].conditions, result: compiled }], reference: await pageReference() },
     });
+  } else if (planCase.kind === 'selection') {
+    const created = [];
+    for (const state of planCase.filters) created.push(await createFilter([], state));
+    const filters = await listFilters();
+    const compiled = [];
+    for (const conditions of planCase.lists) compiled.push({ conditions, result: await compileAsThePage(conditions) });
+    const afterDelete = {};
+    const deletionMessages = {};
+    for (const { id } of created) {
+      const marker = await crdtMarker();
+      await runHandler(handlers['filter-delete'], id, { name: 'filter-delete' });
+      deletionMessages[id] = await crdtMessagesSince(marker);
+      afterDelete[id] = await listFilters();
+      // Both filters again for the next one.
+      db.runQuery('UPDATE transaction_filters SET tombstone = 0 WHERE id = ?', [id]);
+    }
+    Object.assign(record, {
+      planned: planCase.steps, filterIDs: created.map(({ id }) => id), filters: created.map(({ row }) => row), deletionMessages,
+      pageInput: { filters, compiled, afterDelete, reference: await pageReference() },
+    });
+  } else if (planCase.kind === 'uncategorized') {
+    const compiled = [];
+    if (planCase.conditions.length > 0) {
+      await createFilter([], { name: 'Opened', conditions: planCase.conditions, conditionsOp: planCase.conditionsOp });
+      compiled.push({ conditions: planCase.conditions, result: await compileAsThePage(planCase.conditions) });
+    }
+    Object.assign(record, {
+      conditions: planCase.conditions, conditionsOp: planCase.conditionsOp, accountID: planCase.accountID,
+      pageInput: { filters: await listFilters(), compiled, reference: await pageReference() },
+    });
   } else if (planCase.kind === 'roundtrip') {
     const created = await createFilter([], { name: 'From the web', ...planCase.from });
     db.runQuery(

@@ -4,22 +4,26 @@ import Testing
 
 @MainActor
 struct AccountTransactionsViewModelReadStateTests {
-    @Test func resizingAnAccountRestoresItsSearchAndStatusOnce() async {
+    /// A saved filter's conditions, or conditions within Uncategorized.
+    @Test(arguments: [false, true])
+    func resizingAnAccountRestoresItsSearchAndFiltersOnce(isUncategorized: Bool) async throws {
         let handoff = AccountSearchHandoff()
         let original = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
         handoff.attach(original, budgetID: "budget")
-        await original.selectFilter(.cleared, budgetID: "budget", repository: AccountTransactionsRecordingRepository())
-        // Both store something the query does not carry.
-        let conditions = SavedFilterCondition.stored(
-            #"[{"field":"account","op":"onBudget","value":"a"},{"field":"account","op":"onBudget","value":"b"}]"#
+        // Both conditions store something the query does not carry.
+        let saved = SavedTransactionFilter.stored(
+            "saved", #"[{"field":"account","op":"onBudget","value":"a"},{"field":"account","op":"onBudget","value":"b"}]"#, join: "or"
         )
-        await original.applyConditions(
-            conditions, join: .or, savedFilterID: "saved", budgetID: "budget",
-            repository: AccountTransactionsRecordingRepository()
-        )
+        var draft = try #require(TransactionFilterDraft(saved))
+        draft.isUncategorized = isUncategorized
+        original.changeFilters(budgetID: "budget", repository: AccountTransactionsRecordingRepository()) {
+            if isUncategorized { $0.apply(draft) } else { $0.replace(with: .saved(saved)) }
+        }
         let filters = original.filterSelection
+        #expect(filters.savedFilterID == (isUncategorized ? nil : "saved"))
         let query = TransactionFeedQuery(
-            status: .cleared, text: "market", conditionsJoin: .or, conditions: [.accountOnBudget(true)]
+            status: isUncategorized ? .uncategorized : .all, text: "market", conditionsJoin: .or,
+            conditions: [.accountOnBudget(true)]
         )
         original.searchText = "market"
         original.isSearchFieldVisible = true

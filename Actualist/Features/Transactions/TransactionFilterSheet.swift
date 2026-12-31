@@ -34,6 +34,7 @@ struct TransactionFilterSheet: View {
                     .controlSize(.small)
                     .tint(ActualistTheme.accent)
                     .accessibilityIdentifier("transaction-filter-reset")
+                    uncategorizedCard
                     joinCard
                     ForEach($workflow.drafts) { $draft in
                         TransactionFilterConditionCard(workflow: workflow, draft: $draft, focus: $focus)
@@ -100,6 +101,29 @@ struct TransactionFilterSheet: View {
         Task { if await savedFilter.save() { dismiss() } }
     }
 
+    /// The Uncategorized list as the scope of the conditions. A saved filter has none.
+    @ViewBuilder
+    private var uncategorizedCard: some View {
+        if workflow.isUncategorized {
+            VStack(alignment: .leading, spacing: 8) {
+                TransactionFilterCardHeading(title: "Uncategorized", symbol: "questionmark.folder")
+                Text("Added conditions narrow this list. Remove Uncategorized to save a named filter.")
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                Button("Remove Uncategorized", systemImage: "minus.circle", role: .destructive) {
+                    focus = nil
+                    workflow.removeUncategorized()
+                }
+                .font(.footnote)
+                .buttonStyle(.plain)
+                .foregroundStyle(ActualistTheme.danger)
+                .padding(.top, 4)
+                .accessibilityIdentifier("transaction-filter-remove-uncategorized")
+            }
+            .actualistReviewCard()
+        }
+    }
+
     private var joinCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             TransactionFilterCardHeading(title: "Match conditions", symbol: "line.3.horizontal.decrease")
@@ -110,7 +134,7 @@ struct TransactionFilterSheet: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("transaction-filter-join")
             if savedFilter == nil {
-                Text("Your status and search filters also apply.")
+                Text("Your search also applies.")
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.secondaryText)
             }

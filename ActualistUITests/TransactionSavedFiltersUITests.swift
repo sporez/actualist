@@ -61,7 +61,7 @@ final class TransactionSavedFiltersUITests: XCTestCase {
         XCTAssertTrue(activeFilter.isHittable)
         activeFilter.tap()
         XCTAssertTrue(activeFilter.waitForNonExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["Clear Uncleared Filter"].exists)
+        XCTAssertFalse(app.buttons["Clear Uncleared Filter"].exists)
         XCTAssertEqual(search.value as? String, "market")
 
         openSpendingFilterMenu(in: app)
@@ -69,12 +69,13 @@ final class TransactionSavedFiltersUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved Filters"].waitForExistence(timeout: 5))
         XCTAssertTrue(savedName.waitForExistence(timeout: 5))
         let notice = app.staticTexts["Existing filters will be cleared."]
-        XCTAssertTrue(notice.exists)
+        XCTAssertFalse(notice.exists, "A search alone is no filter")
         savedName.tap()
         XCTAssertTrue(app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5))
 
         XCTAssertTrue(activeFilter.waitForExistence(timeout: 5))
-        XCTAssertTrue(activeFilter.label.contains("1"))
+        // Uncleared was saved as its two conditions beside the category.
+        XCTAssertTrue(activeFilter.label.contains("3"), activeFilter.label)
         let savedChip = app.buttons["transaction-filter-edit-structured"]
         XCTAssertTrue(savedChip.label.contains(name))
         let status = app.buttons["transaction-filter-clear-status"]
@@ -94,14 +95,11 @@ final class TransactionSavedFiltersUITests: XCTestCase {
         openSpendingFilterMenu(in: app)
         app.buttons["Uncleared"].tap()
         XCTAssertTrue(status.waitForExistence(timeout: 5))
-        XCTAssertTrue(savedChip.label.contains("modified"))
+        XCTAssertTrue(savedChip.waitForNonExistence(timeout: 5), "A status takes the saved filter's place")
+        XCTAssertEqual(search.value as? String, "market")
         status.tap()
         XCTAssertTrue(status.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(savedChip.label.contains(name))
-        XCTAssertFalse(savedChip.label.contains("modified"))
-        activeFilter.tap()
-        XCTAssertTrue(activeFilter.waitForNonExistence(timeout: 2))
-        XCTAssertFalse(status.exists)
+        XCTAssertFalse(savedChip.exists)
         XCTAssertEqual(search.value as? String, "market")
 
         openSpendingFilterMenu(in: app)

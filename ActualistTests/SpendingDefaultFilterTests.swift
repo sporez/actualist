@@ -7,7 +7,7 @@ import Testing
 struct SpendingDefaultFilterTests {
     private let fixtures = LocalFirstActualStoreTests()
 
-    /// `txn` and `on` are in on-budget accounts, `off` is in an off-budget one.
+    /// `txn` and `on` are in on-budget accounts, `off` is in an off-budget one. All but `txn` are cleared.
     private static let fixtureSQL = """
         CREATE TABLE transaction_filters (
             id TEXT PRIMARY KEY, name TEXT, conditions TEXT, conditions_op TEXT, tombstone INTEGER
@@ -16,8 +16,8 @@ struct SpendingDefaultFilterTests {
             ('on-budget', 'On Budget', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 0),
             ('deleted', 'Deleted', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 1),
             ('unsupported', 'Unsupported', '[{"field":"notes","op":"contains","value":"trip","type":"string"}]', 'and', 0);
-        INSERT INTO transactions (id, acct, date, amount, tombstone) VALUES
-            ('on', 'savings', 20260702, -200, 0), ('off', 'tracking', 20260701, -300, 0);
+        INSERT INTO transactions (id, acct, date, amount, cleared, tombstone) VALUES
+            ('on', 'savings', 20260702, -200, 1, 0), ('off', 'tracking', 20260701, -300, 1, 0);
         """
 
     @MainActor
@@ -166,13 +166,12 @@ struct SpendingDefaultFilterTests {
         #expect(model.searchText.isEmpty && !model.isSearchFieldVisible)
         #expect(fixture.rows(model) == ["txn", "on"])
 
-        // Changed for now: a status beside the default, then other conditions under its name.
-        await model.selectFilter(.uncategorized, budgetID: "group-1", repository: repository)
+        // Changed for now: a quick filter in the default's place, over every account, then other
+        // conditions under its name.
+        await model.selectFilter(.cleared, budgetID: "group-1", repository: repository)
         await fixture.navigateAwayAndBack()
-        #expect(fixture.rows(model) == ["on"])
-        #expect(fixture.filterToRestore() == "on-budget")
-        await model.selectFilter(.all, budgetID: "group-1", repository: repository)
-        #expect(fixture.filterToRestore() == nil)
+        #expect(fixture.rows(model) == ["on", "off"])
+        #expect(model.activeSavedFilterID == nil && fixture.filterToRestore() == "on-budget")
         await model.applyStructuredConditions(
             [.accountOnBudget(false)], join: .and, savedFilterID: "on-budget", budgetID: "group-1", repository: repository
         )
@@ -182,16 +181,23 @@ struct SpendingDefaultFilterTests {
 
         let database = try #require(fixture.bundle.store.database)
         let unsent = try await database.pendingLocalSyncMessageCount()
-        await fixture.visit.defaultFilter.restore(model, state: state)
+        // Those conditions are saved nowhere, so restoring asks first.
+        #expect(fixture.visit.defaultFilter.restore(model, state: state) == nil)
+        let question = try #require(model.filterReplacement.question(in: .list))
+        #expect(fixture.rows(model) == ["off"])
+        await model.filterReplacement.confirm(question.id)?.value
         #expect(fixture.rows(model) == ["txn", "on"])
         #expect(model.activeSavedFilterID == "on-budget")
         #expect(fixture.filterToRestore() == nil)
         #expect(try await database.pendingLocalSyncMessageCount() == unsent)
 
         // The same conditions chosen by hand are the default in all but name.
-        await model.applyConditions(
-            model.filterSelection.conditions, join: .and, savedFilterID: nil, budgetID: "group-1", repository: repository
-        )
+        model.changeFilters(budgetID: "group-1", repository: repository) {
+            let draft = $0.draft
+            $0.reset()
+            $0.apply(draft)
+        }
+        #expect(model.activeSavedFilterID == nil)
         #expect(fixture.filterToRestore() == nil)
 
         await model.applyStructuredConditions(
@@ -202,7 +208,7 @@ struct SpendingDefaultFilterTests {
         #expect(fixture.filterToRestore() == "on-budget")
 
         // Forgetting the default changes nothing on screen and takes the offer away.
-        await fixture.visit.defaultFilter.restore(model, state: state)
+        await fixture.visit.defaultFilter.restore(model, state: state)?.value
         state.setDefaultSpendingFilterID(nil, budgetID: "group-1")
         await fixture.navigateAwayAndBack()
         #expect(fixture.rows(model) == ["txn", "on"])
@@ -226,9 +232,123 @@ struct SpendingDefaultFilterTests {
         await fixture.navigateAwayAndBack()
         #expect(fixture.rows(model) == ["txn", "on"])
         #expect(fixture.filterToRestore() == "on-budget")
-        await fixture.visit.defaultFilter.restore(model, state: fixture.state)
+        // The conditions the list still holds are the old ones, saved nowhere by now.
+        fixture.visit.defaultFilter.restore(model, state: fixture.state)
+        let question = try #require(model.filterReplacement.question(in: .list))
+        #expect(question.message == "Your unsaved changes to “Investments” will be lost.")
+        await model.filterReplacement.confirm(question.id)?.value
         #expect(fixture.rows(model) == ["off"])
         #expect(fixture.filterToRestore() == nil)
+    }
+
+    // MARK: - Saved Filters
+
+    enum Showing: CaseIterable { case everything, status, deletedSavedFilter, modifiedDefault }
+
+    /// Through the sheet's own wiring to the list. Unsaved changes are asked about first.
+    @Test(arguments: Showing.allCases)
+    func setAsDefaultAlsoAppliesTheFilterOverWhateverIsShown(_ showing: Showing) async throws {
+        let fixture = try await makeFixture(defaultFilterID: nil)
+        let (model, state) = (fixture.visit.model, fixture.state)
+        await fixture.appear()
+        switch showing {
+        case .everything: break
+        case .status: await model.selectFilter(.cleared, budgetID: "group-1", repository: state.transactionRepository)
+        case .deletedSavedFilter:
+            // By now its conditions are saved nowhere.
+            await model.applyStructuredConditions(
+                [.accountOnBudget(false)], join: .and, savedFilterID: "deleted", budgetID: "group-1",
+                repository: state.transactionRepository
+            )
+        case .modifiedDefault:
+            await model.applyStructuredConditions(
+                [.accountOnBudget(false)], join: .and, savedFilterID: "on-budget", budgetID: "group-1",
+                repository: state.transactionRepository
+            )
+        }
+        let database = try #require(fixture.bundle.store.database)
+        let unsent = try await database.pendingLocalSyncMessageCount()
+        let presentation = SavedTransactionFiltersPresentation()
+        presentation.present(viewModel: model, appState: state)
+        let coordinator = try #require(presentation.coordinator)
+        await coordinator.load()
+        let before = model.filterSelection
+
+        coordinator.setDefault(try #require(coordinator.filters.first { $0.id == "unsupported" }))
+        #expect(presentation.isPresented && model.filterSelection == before)
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+
+        coordinator.setDefault(try #require(coordinator.filters.first { $0.id == "on-budget" }))
+        let question = model.filterReplacement.question(in: .savedFilters)
+        #expect((question != nil) == (showing == .deletedSavedFilter || showing == .modifiedDefault))
+        if let question {
+            #expect(presentation.isPresented && model.filterSelection == before)
+            #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+            await model.filterReplacement.confirm(question.id)?.value
+        }
+        #expect(!presentation.isPresented)
+        #expect(state.settingsStore.load().defaultSpendingFilterIDByBudgetID == ["group-1": "on-budget"])
+        #expect(await ObservedTestState { fixture.rows(model) == ["txn", "on"] }.holds())
+        #expect(model.activeSavedFilterID == "on-budget" && fixture.filterToRestore() == nil)
+        #expect(try await database.pendingLocalSyncMessageCount() == unsent)
+    }
+
+    @Test func aSheetOfAnEarlierOpeningChangesNothing() async throws {
+        let fixture = try await makeFixture(defaultFilterID: nil)
+        await fixture.appear()
+        let presentation = SavedTransactionFiltersPresentation()
+        presentation.present(viewModel: fixture.visit.model, appState: fixture.state)
+        let coordinator = try #require(presentation.coordinator)
+        await coordinator.load()
+        let filter = try #require(coordinator.filters.first { $0.id == "on-budget" })
+        fixture.bundle.store.closeOpenBudget()
+        try #require(try await fixture.bundle.store.openCachedBudget(fixture.bundle.budget))
+
+        coordinator.setDefault(filter)
+        coordinator.apply(filter)
+
+        #expect(fixture.state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+        #expect(fixture.visit.model.activeFeedQuery == .all)
+    }
+
+    enum Deletion: CaseIterable { case spendingSheet, accountSheet, elsewhere }
+
+    /// The rows and stored conditions stay as ordinary filters. An account's sheet offers no default and
+    /// still clears it.
+    @Test(arguments: Deletion.allCases)
+    func deletingTheDefaultKeepsTheRowsAndForgetsItEverywhere(_ deletion: Deletion) async throws {
+        let fixture = try await makeFixture(defaultFilterID: "on-budget")
+        let (model, state, store) = (fixture.visit.model, fixture.state, fixture.bundle.store)
+        await fixture.appear()
+        let before = model.filterSelection
+        #expect(before.savedFilterID == "on-budget")
+        switch deletion {
+        case .spendingSheet, .accountSheet:
+            let account = ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)
+            let presentation = SavedTransactionFiltersPresentation()
+            presentation.present(
+                viewModel: deletion == .spendingSheet ? model : AccountTransactionsViewModel(scope: .account(account)),
+                appState: state
+            )
+            let sheet = try #require(presentation.coordinator)
+            await sheet.load()
+            await sheet.confirmDelete(try #require(sheet.filters.first { $0.id == "on-budget" }))
+            #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+        case .elsewhere:
+            _ = try await store.savedFilters.deleteSavedTransactionFilter(
+                context: .init(budgetID: "group-1", generation: store.budgetSessionGeneration), filterID: "on-budget"
+            )
+        }
+        // The root view does this for Spending when the published filters change.
+        DeletedSavedFilter.forget(in: TransactionFilterContext(state), list: model)
+
+        #expect(state.settingsStore.load().defaultSpendingFilterIDByBudgetID.isEmpty)
+        #expect(model.filterSelection.savedFilterID == nil && model.filterSelection.conditions == before.conditions)
+        #expect(fixture.rows(model) == ["txn", "on"])
+        #expect(fixture.filterToRestore() == nil)
+        let next = SpendingVisit()
+        await fixture.appear(next)
+        #expect(next.model.filterSelection.isEmpty)
     }
 
     @Test func eachBudgetOpeningStartsWithItsOwnDefault() async throws {
@@ -293,7 +413,9 @@ struct SpendingDefaultFilterTests {
         #expect(fixture.filterToRestore() == "on-budget")
     }
 
-    enum Interruption: CaseIterable { case userFilter, budgetSwitch, newerRead }
+    enum Interruption: CaseIterable {
+        case userFilter, filterChosenAndCleared, searchTypedAndCleared, savedFilter, budgetSwitch, newerRead
+    }
 
     @Test(arguments: Interruption.allCases)
     func aLateReadNeverReplacesNewerWorkOrReachesAnotherBudget(_ interruption: Interruption) async throws {
@@ -309,6 +431,19 @@ struct SpendingDefaultFilterTests {
             switch interruption {
             case .userFilter:
                 await model.selectFilter(.cleared, budgetID: "group-1", repository: state.transactionRepository)
+            // The list looks untouched again. It was not.
+            case .filterChosenAndCleared:
+                await model.selectFilter(.cleared, budgetID: "group-1", repository: state.transactionRepository)
+                await model.selectFilter(.all, budgetID: "group-1", repository: state.transactionRepository)
+            case .searchTypedAndCleared:
+                model.searchTextDidChange("rent", budgetID: "group-1", repository: state.transactionRepository)
+                model.clearSearch(budgetID: "group-1", repository: state.transactionRepository)
+                // The read this started must end before the store does.
+                await model.loadLocal(budgetID: "group-1", repository: state.transactionRepository)
+            case .savedFilter:
+                await model.selectSavedFilter(
+                    .saved("other", [.accountOnBudget(false)]), budgetID: "group-1", repository: state.transactionRepository
+                )
             case .budgetSwitch:
                 try #require(try await store.openCachedBudget(other))
                 state.settings.selectBudget(other)
@@ -317,7 +452,7 @@ struct SpendingDefaultFilterTests {
             }
         })
 
-        #expect(model.activeSavedFilterID == (interruption == .newerRead ? "on-budget" : nil))
+        #expect(model.activeSavedFilterID == (interruption == .newerRead ? "on-budget" : interruption == .savedFilter ? "other" : nil))
         #expect(model.statusFilter == (interruption == .userFilter ? .cleared : .all))
     }
 

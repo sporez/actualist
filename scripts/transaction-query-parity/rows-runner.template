@@ -10,6 +10,7 @@ import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
+import { Query } from '#shared/query';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
 
@@ -32,9 +33,10 @@ const run = async query => (await runHandler(handlers['query'], query, { name: '
 test('runs every settled page query', async () => {
   const results = [];
   let seeded = null;
-  for (const { world, query } of plan.queries) {
+  for (const { world, query: pageQuery, accountFilter } of plan.queries) {
     if (seeded !== world) await seedWorld(plan.worlds[world]);
     seeded = world;
+    const query = accountFilter ? new Query(pageQuery).filter(accountFilter).serialize() : pageQuery;
     const grouped = await run(query);
     const all = await run({ ...query, tableOptions: { ...query.tableOptions, splits: 'all' } });
     const displayed = grouped.flatMap(row => [row, ...(row.subtransactions ?? [])]);

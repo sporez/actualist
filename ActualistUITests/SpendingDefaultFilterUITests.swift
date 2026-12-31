@@ -22,7 +22,8 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         operation.tap()
         app.buttons["Is on budget"].tap()
         app.buttons["transaction-filter-apply"].tap()
-        assertRows([Self.onBudgetRow], missing: [Self.offBudgetRow], in: app)
+        assertRows([Self.onBudgetRow, Self.diningRow], missing: [Self.offBudgetRow], in: app)
+        XCTAssertEqual(activeFilter(in: app).label, "More Filters, 1 condition")
 
         openSavedFilters(in: app)
         let toggle = app.switches["saved-transaction-filter-create-default"]
@@ -41,7 +42,12 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         XCTAssertTrue(saved.label.contains("Filtering now"), saved.label)
         XCTAssertTrue(saved.isSelected)
         attachAppScreenshot(named: "spending-default-saved-\(layoutName(in: app))", app: app)
+        XCTAssertFalse(saved.label.contains("modified"), saved.label)
         closeSavedFilters(in: app)
+        assertRows([Self.onBudgetRow, Self.diningRow], missing: [Self.offBudgetRow], in: app)
+        XCTAssertEqual(activeFilter(in: app).label, "On Budget, default filter, 1 condition")
+        XCTAssertFalse(statusFilter(in: app).exists)
+        attachAppScreenshot(named: "spending-default-saved-list-\(layoutName(in: app))", app: app)
 
         app = relaunchSpending(app)
         XCTAssertTrue(activeFilter(in: app).waitForExistence(timeout: 10))
@@ -83,23 +89,26 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         XCTAssertFalse(activeFilter(in: app).exists)
     }
 
-    func testDefaultChosenFromTheMenuWaitsForTheNextLaunchAndGoesWithItsFilter() throws {
+    func testDefaultChosenFromTheMenuAppliesAtOnceAndGoesWithItsFilter() throws {
         var app = launchSpending(replaceDemo: true)
+        openFilterMenu(in: app)
+        app.buttons["Cleared"].tap()
+        assertRows([Self.utilitiesRow], missing: [Self.diningRow], in: app)
         openSavedFilters(in: app)
         XCTAssertFalse(app.switches["saved-transaction-filter-create-default"].exists)
         savedFilterAction("Set as Default", of: "Food and Dining", in: app, screenshot: "spending-default-menu")
-        let food = savedFilter("Food and Dining", in: app)
-        XCTAssertTrue(food.label.contains("Default filter"), food.label)
-        XCTAssertFalse(food.label.contains("Filtering now"), food.label)
-        XCTAssertFalse(savedFilter("Large Purchases", in: app).label.contains("Default filter"))
+        // One tap: the sheet closes and the list shows the default instead of the status.
+        let closed = app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5)
         attachAppScreenshot(named: "spending-default-chosen-\(layoutName(in: app))", app: app)
+        XCTAssertTrue(closed, "Set as Default left Saved Filters open")
+        assertDefaultIsApplied(in: app)
+        openSavedFilters(in: app)
+        XCTAssertTrue(savedFilter("Food and Dining", in: app).label.contains("Default filter"))
+        XCTAssertFalse(savedFilter("Large Purchases", in: app).label.contains("Default filter"))
         closeSavedFilters(in: app)
-        assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
-        XCTAssertFalse(activeFilter(in: app).exists)
 
         app = relaunchSpending(app)
-        assertRows([Self.diningRow], missing: [Self.utilitiesRow], in: app)
-        XCTAssertEqual(activeFilter(in: app).label, "Food and Dining, default filter, 1 condition")
+        assertDefaultIsApplied(in: app)
 
         // Leaving the sheet without saving keeps the default, and the switch starts off again.
         openSavedFilters(in: app)
@@ -125,40 +134,81 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         XCTAssertFalse(activeFilter(in: app).exists)
     }
 
+    /// The question comes up over the open sheet, which closes itself once the filter is replaced.
+    func testSetAsDefaultAsksOverTheSheetBeforeUnsavedConditionsAreLost() throws {
+        let app = launchSpending(replaceDemo: true)
+        filterMenu("transaction-more-filters", in: app)
+        let operation = app.buttons["transaction-filter-operation-account"]
+        XCTAssertTrue(operation.waitForExistence(timeout: 5))
+        operation.tap()
+        app.buttons["Is on budget"].tap()
+        app.buttons["transaction-filter-apply"].tap()
+        assertRows([Self.onBudgetRow, Self.diningRow], missing: [Self.offBudgetRow], in: app)
+
+        openSavedFilters(in: app)
+        savedFilterAction("Set as Default", of: "Food and Dining", in: app)
+        let question = app.alerts["Replace Current Filters?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.staticTexts[
+            "Your unsaved filters will be lost. “Food and Dining” will also become the default."
+        ].exists)
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Saved Filters"].exists)
+        XCTAssertFalse(savedFilter("Food and Dining", in: app).label.contains("Default filter"))
+        closeSavedFilters(in: app)
+        XCTAssertEqual(activeFilter(in: app).label, "More Filters, 1 condition")
+        assertRows([Self.onBudgetRow, Self.diningRow], missing: [Self.offBudgetRow], in: app)
+
+        openSavedFilters(in: app)
+        savedFilterAction("Set as Default", of: "Food and Dining", in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.buttons["Replace"].tap()
+        XCTAssertTrue(app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(question.exists)
+        assertDefaultIsApplied(in: app)
+    }
+
     func testFiltersStayAcrossScreensAndRestoreDefaultBringsTheDefaultBack() throws {
         var app = launchSpending(replaceDemo: true)
         openFilterMenu(in: app)
         XCTAssertFalse(restoreDefault(in: app).exists)
         app.buttons["transaction-saved-filters"].tap()
         savedFilterAction("Set as Default", of: "Food and Dining", in: app)
-        closeSavedFilters(in: app)
+        assertDefaultIsApplied(in: app)
+        visitOtherScreens(in: app)
+        assertDefaultIsApplied(in: app)
 
-        // Available at once, and gone while the list shows the default.
+        // A status takes the default's place, over every account and category, until the default is restored.
+        openFilterMenu(in: app)
+        XCTAssertFalse(restoreDefault(in: app).exists)
+        app.buttons["Cleared"].tap()
+        XCTAssertTrue(app.buttons["Clear Cleared Filter"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[Self.diningRow].waitForNonExistence(timeout: 5))
+        attachAppScreenshot(named: "spending-status-over-default-\(layoutName(in: app))", app: app)
+        assertClearedReplacedTheDefault(in: app)
+        visitOtherScreens(in: app)
+        assertClearedReplacedTheDefault(in: app)
         openFilterMenu(in: app)
         XCTAssertTrue(restoreDefault(in: app).waitForExistence(timeout: 5))
         attachAppScreenshot(named: "spending-restore-default-menu-\(layoutName(in: app))", app: app)
         restoreDefault(in: app).tap()
         assertDefaultIsApplied(in: app)
-        visitOtherScreens(in: app)
-        assertDefaultIsApplied(in: app)
+        attachAppScreenshot(named: "spending-default-restored-\(layoutName(in: app))", app: app)
 
-        // A status beside the default is kept too, until the default is restored.
+        // The other way round, a saved filter takes the status's place.
         openFilterMenu(in: app)
-        XCTAssertFalse(restoreDefault(in: app).exists)
         app.buttons["Cleared"].tap()
-        assertRows([Self.clearedDiningRow], missing: [Self.diningRow, Self.utilitiesRow], in: app)
-        visitOtherScreens(in: app)
-        assertRows([Self.clearedDiningRow], missing: [Self.diningRow, Self.utilitiesRow], in: app)
-        XCTAssertTrue(app.buttons["Clear Cleared Filter"].exists)
-        XCTAssertTrue(activeFilter(in: app).label.contains("(modified)"), activeFilter(in: app).label)
-        attachAppScreenshot(named: "spending-temporary-filter-kept-\(layoutName(in: app))", app: app)
-        openFilterMenu(in: app)
-        restoreDefault(in: app).tap()
+        assertClearedReplacedTheDefault(in: app)
+        openSavedFilters(in: app)
+        savedFilter("Food and Dining", in: app).tap()
         assertDefaultIsApplied(in: app)
-        XCTAssertFalse(app.buttons["Clear Cleared Filter"].exists)
 
         // Cleared stays cleared, with the default still on offer and used by the next launch.
-        app.buttons["transaction-filter-clear-structured"].tap()
+        openFilterMenu(in: app)
+        app.buttons["Cleared"].tap()
+        app.buttons["Clear Cleared Filter"].tap()
+        XCTAssertTrue(statusFilter(in: app).waitForNonExistence(timeout: 5))
         assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
         visitOtherScreens(in: app)
         assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
@@ -190,6 +240,14 @@ final class SpendingDefaultFilterUITests: XCTestCase {
     private func assertDefaultIsApplied(in app: XCUIApplication) {
         assertRows([Self.diningRow, Self.clearedDiningRow], missing: [Self.utilitiesRow], in: app)
         XCTAssertEqual(activeFilter(in: app).label, "Food and Dining, default filter, 1 condition")
+        XCTAssertFalse(statusFilter(in: app).exists)
+    }
+
+    /// Cleared rows outside the default's categories, one of them in another account, under one pill.
+    private func assertClearedReplacedTheDefault(in app: XCUIApplication) {
+        assertRows([Self.utilitiesRow, Self.offBudgetRow], missing: [Self.diningRow], in: app)
+        XCTAssertEqual(statusFilter(in: app).label, "Filtered: Cleared")
+        XCTAssertFalse(activeFilter(in: app).exists)
     }
 
     private func restoreDefault(in app: XCUIApplication) -> XCUIElement {
@@ -223,6 +281,10 @@ final class SpendingDefaultFilterUITests: XCTestCase {
 
     private func activeFilter(in app: XCUIApplication) -> XCUIElement {
         app.buttons["transaction-filter-edit-structured"]
+    }
+
+    private func statusFilter(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["transaction-filter-status"]
     }
 
     private func filterMenu(_ item: String, in app: XCUIApplication) {

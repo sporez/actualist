@@ -89,8 +89,10 @@ enum TransactionQueryOracleReplay {
         return .object(fields)
     }
 
-    private static func rows(of query: TransactionFeedQuery, in database: BudgetDatabase) async throws -> [String: OracleValue] {
-        let page = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query, in: database)
+    private static func rows(
+        of query: TransactionFeedQuery, scope: TransactionQueryScope = .spending, in database: BudgetDatabase
+    ) async throws -> [String: OracleValue] {
+        let page = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: scope, query: query, in: database)
         return queryFields(
             physical: Array(page.matchingTransactionIDs),
             roots: page.transactions.compactMap(\.id),
@@ -131,7 +133,7 @@ enum TransactionQueryOracleReplay {
         ]], directory: makeDirectory())
         let filter = try await storedFilter(in: session.database)
         let isUnreadable = if case .unreadable = filter.compatibility { true } else { false }
-        let result: OracleValue = if let selection = TransactionFilterSelection(filter) {
+        let result: OracleValue = if let selection = selection(filter) {
             .object(try await rows(of: selection.query, in: session.database))
         } else {
             nothingApplied
@@ -171,7 +173,7 @@ enum TransactionQueryOracleReplay {
         let session = try await open(world: world, filters: [row], directory: makeDirectory())
         let filter = try await storedFilter(in: session.database)
         let selection = try requireSelection(filter)
-        let workflow = TransactionFilterWorkflow(conditions: selection.conditions, join: selection.join)
+        let workflow = TransactionFilterWorkflow(selection.draft)
         let opened = try await rows(of: selection.query, in: session.database)
         let unchanged = try await save(workflow, over: filter, in: session.database)
         try edit(workflow)
@@ -192,11 +194,157 @@ enum TransactionQueryOracleReplay {
         ])
     }
 
+    /// Nil for a filter that cannot be applied.
+    private static func selection(_ filter: SavedTransactionFilter) -> TransactionFilterSelection? {
+        var selection = TransactionFilterSelection()
+        selection.replace(with: .saved(filter))
+        return selection.isEmpty ? nil : selection
+    }
+
     private static func requireSelection(_ filter: SavedTransactionFilter) throws -> TransactionFilterSelection {
-        guard let selection = TransactionFilterSelection(filter) else {
+        guard let selection = selection(filter) else {
             throw OracleReplayError.malformedFixture("the stored filter is not supported")
         }
         return selection
+    }
+
+    // MARK: - Picking and deleting filters
+
+    struct SelectionStep {
+        let action: String
+        /// The list while a question waits. Nil when the step went through at once.
+        let beforeAnswer: OracleValue?
+        let state: OracleValue
+    }
+
+    static func expectedSelection(_ entry: [String: Any]) throws -> [OracleValue] {
+        try OracleJSON.objects(entry["steps"], "steps").map { step in
+            let saved = step["savedFilter"] as? [String: Any]
+            let id = saved?["id"] as? String
+            return .object([
+                "conditions": try OracleValue(json: step["conditions"] ?? NSNull()),
+                "join": .string(try OracleJSON.string(step, "conditionsOp")),
+                "savedFilterID": id.map(OracleValue.string) ?? .null,
+                "isModified": flag(id != nil && saved?["status"] as? String != "saved"),
+                "rows": try expectedQuery(step),
+            ])
+        }
+    }
+
+    /// Makes the plan's steps on a Spending list, answering each question with Replace, and returns the
+    /// list after each and the messages of the deletions.
+    static func replaySelection(
+        _ entry: [String: Any], planned: [[String: Any]], world: [String: Any], makeDirectory: () throws -> URL
+    ) async throws -> (steps: [SelectionStep], deletions: OracleValue) {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let session = try await open(
+            world: world, filters: OracleJSON.objects(entry["filters"], "filters"), directory: makeDirectory()
+        )
+        let sentBefore = Set(try await session.database.pendingLocalSyncMessages().map(\.message.timestamp))
+        let filters = SavedFilterList()
+        try await filters.read(session.database)
+        let repository = AccountTransactionsRecordingRepository()
+        let model = AccountTransactionsViewModel(scope: .spending)
+        let context = TransactionFilterContext(
+            budgetID: "budget", generation: 1, repository: repository, defaultFilterStore: RecordingDefaultFilterStore(),
+            isCurrent: { true }, lookup: { filters.lookup($0) }
+        )
+        func state() async throws -> OracleValue {
+            let shown = model.filterSelection
+            let lookup = context.activeFilter(of: shown)
+            return .object([
+                "conditions": .array(try shown.conditions.map { try jsonValue($0.stored) }),
+                "join": .string(shown.join.rawValue),
+                "savedFilterID": shown.savedFilterID.map(OracleValue.string) ?? .null,
+                "isModified": flag(shown.savedFilterID != nil && shown.isUnsaved(comparedWith: lookup)),
+                "rows": .object(try await rows(of: shown.query, in: session.database)),
+            ])
+        }
+        func condition(_ value: Any?) throws -> SavedFilterCondition {
+            let raw = try rawConditions([OracleJSON.object(value, "condition")])
+            guard let condition = SavedFilterCondition.stored(raw).first else {
+                throw OracleReplayError.malformedFixture("a planned condition is not supported")
+            }
+            return condition
+        }
+
+        var steps: [SelectionStep] = []
+        for step in planned {
+            let action = try OracleJSON.string(step, "do")
+            var draft = model.filterSelection.draft
+            var beforeAnswer: OracleValue?
+            switch action {
+            case "saved":
+                let target = TransactionFilterTarget.saved(try filters.filter(at: OracleJSON.int(step["filter"]) ?? -1))
+                model.filterReplacement.replace(with: target, from: .list, in: context)
+                if let question = model.filterReplacement.question(in: .list) {
+                    beforeAnswer = try await state()
+                    model.filterReplacement.confirm(question.id)
+                }
+            case "add":
+                draft.conditions.append(try condition(step["condition"]))
+                model.changeFilters(budgetID: "budget", repository: repository) { $0.apply(draft) }
+            case "change":
+                let old = try condition(step["from"])
+                let new = try condition(step["to"])
+                draft.conditions = draft.conditions.compactMap {
+                    $0.stored == old.stored ? $0.replacing(with: new.query) : $0
+                }
+                model.changeFilters(budgetID: "budget", repository: repository) { $0.apply(draft) }
+            case "delete-active":
+                var builder = LocalFirstSyncMessageBuilder()
+                _ = try await SavedFilterSQL.deleteSavedTransactionFilter(
+                    id: model.filterSelection.savedFilterID ?? "", builder: &builder, in: session.database
+                )
+                try await filters.read(session.database)
+                DeletedSavedFilter.forget(in: context, list: model)
+            default:
+                throw OracleReplayError.malformedFixture("unknown step \(action)")
+            }
+            steps.append(SelectionStep(action: action, beforeAnswer: beforeAnswer, state: try await state()))
+        }
+        let sent = try await session.database.pendingLocalSyncMessages().map(\.message)
+            .filter { !sentBefore.contains($0.timestamp) }
+            .map { "\($0.dataset)|\($0.row)|\($0.column)|\($0.serializedValue)" }
+        return (steps, .array(sent.map(OracleValue.string)))
+    }
+
+    static func expectedDeletions(_ entry: [String: Any]) throws -> OracleValue {
+        let messages = try OracleJSON.objects(entry["deletions"], "deletions").flatMap {
+            try OracleJSON.objects($0["messages"], "messages")
+        }
+        return .array(try messages.map { message in
+            let value = OracleJSON.int(message["value"]) ?? -1
+            return .string(try ["dataset", "row", "column"].map { try OracleJSON.string(message, $0) }.joined(separator: "|") + "|N:\(value)")
+        })
+    }
+
+    private static func jsonValue(_ value: RuleJSONValue) throws -> OracleValue {
+        try OracleValue(json: JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(value), options: [.fragmentsAllowed]
+        ))
+    }
+
+    // MARK: - Uncategorized
+
+    static func replayUncategorized(
+        _ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL
+    ) async throws -> OracleValue {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let session = try await open(world: world, filters: [], directory: makeDirectory())
+        let conditions = try OracleJSON.objects(entry["conditions"], "conditions")
+        let join = TransactionQueryJoin(rawValue: try OracleJSON.string(entry, "conditionsOp")) ?? .and
+        var filters = TransactionFilterSelection()
+        filters.replace(with: .preset(.uncategorized))
+        if !conditions.isEmpty {
+            filters.apply(TransactionFilterDraft(
+                conditions: SavedFilterCondition.stored(try rawConditions(conditions)), join: join, isUncategorized: true
+            ))
+        }
+        let scope: TransactionQueryScope = (entry["accountID"] as? String).map { TransactionQueryScope.account($0) } ?? .spending
+        return .object(try await rows(of: filters.query, scope: scope, in: session.database))
     }
 
     private static func save(
@@ -515,5 +663,29 @@ enum TransactionQueryOracleReplay {
         default:
             return .null
         }
+    }
+}
+
+/// The saved filters of a replay database, as the last read has them.
+@MainActor
+private final class SavedFilterList {
+    private var filters: [SavedTransactionFilter] = []
+
+    func read(_ database: BudgetDatabase) async throws {
+        guard case .available(let filters) = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database) else {
+            throw OracleReplayError.malformedFixture("the saved filters are unavailable")
+        }
+        self.filters = filters.sorted { $0.id < $1.id }
+    }
+
+    /// The fixture numbers the filters in the order the plan lists them.
+    func filter(at index: Int) throws -> SavedTransactionFilter {
+        guard filters.indices.contains(index) else { throw OracleReplayError.malformedFixture("no saved filter \(index)") }
+        return filters[index]
+    }
+
+    func lookup(_ id: String) -> SavedTransactionFilterLookup {
+        guard let filter = filters.first(where: { $0.id == id }) else { return .missing }
+        return filter.tombstone ? .deleted : .live(filter)
     }
 }

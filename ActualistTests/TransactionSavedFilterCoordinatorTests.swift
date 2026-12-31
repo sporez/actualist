@@ -393,6 +393,32 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(saved.queryJoin == .or)
     }
 
+    /// Neither alone nor with conditions, which are not saved without it either.
+    @Test func uncategorizedIsNeverSaved() async {
+        var filters = TransactionFilterSelection()
+        for conditions in [[], SavedFilterCondition.made([.payee(.equals("p"))])] {
+            filters.apply(TransactionFilterDraft(conditions: conditions, isUncategorized: true))
+            // Its repository traps on a write.
+            let coordinator = SavedTransactionFiltersCoordinator(
+                mutationContext: SavedTransactionFilterMutationContext(budgetID: "budget", generation: 0),
+                repository: SavedFilterRepositoryFake(result: .available([]), gate: SavedFilterTestGate()),
+                filters: { filters }, onApply: { _ in }
+            )
+            coordinator.nameDraft = "Uncategorized"
+            #expect(coordinator.unsavableText != nil && !coordinator.canSaveCurrentConditions)
+            #expect(coordinator.currentConditionTexts.isEmpty)
+            await coordinator.saveCurrentConditions()
+            #expect(coordinator.nameDraft == "Uncategorized" && coordinator.mutationFeedback == 0)
+        }
+        filters.replace(with: .preset(.cleared))
+        let quick = SavedTransactionFiltersCoordinator(
+            mutationContext: SavedTransactionFilterMutationContext(budgetID: "budget", generation: 0),
+            repository: SavedFilterRepositoryFake(result: .available([]), gate: SavedFilterTestGate()),
+            filters: { filters }, onApply: { _ in }
+        )
+        #expect(quick.unsavableText == nil && quick.currentConditionTexts.count == 2)
+    }
+
     @Test func cancelledSaveShowsNoMessageAndKeepsTheDraft() async {
         let coordinator = failingCoordinator(CancellationError())
         coordinator.nameDraft = "Accounts"
@@ -448,7 +474,10 @@ struct TransactionSavedFilterCoordinatorTests {
                     budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
                 ),
                 repository: bundle.store.savedFilters,
-                conditions: conditions, join: .and, defaultFilterStore: store, onApply: { _ in }
+                conditions: conditions, join: .and, defaultFilterStore: store,
+                onDeleted: { DeletedSavedFilter.forget(in: TransactionFilterContext(state), list: nil) },
+                onSetDefault: { state.setDefaultSpendingFilterID($0.id, budgetID: "group-1") },
+                onApply: { _ in }
             )
         }
 
@@ -475,11 +504,9 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(!second.setsCreatedFilterAsDefault)
         #expect(state.settingsStore.load().defaultSpendingFilterIDByBudgetID == ["group-1": offBudget.id])
 
-        // Choosing another default changes nothing about what the list shows.
+        #expect(second.activeText(of: offBudget) == "Filtering now" && second.activeText(of: onBudget) == nil)
         second.setDefault(onBudget)
         #expect(second.isDefault(onBudget) && !second.isDefault(offBudget))
-        #expect(second.activeText(of: offBudget) == "Filtering now")
-        #expect(second.activeText(of: onBudget) == nil)
         second.removeDefault()
         #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
 

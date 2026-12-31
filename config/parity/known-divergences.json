@@ -2084,6 +2084,36 @@
       "status": "intended",
       "decided": "2026-12-31",
       "reason": "User decision 2026-12-31: keep the existing read of description as payee and its one-time repair, and do not widen either, so that filters saved by older Actualist versions keep working."
+    },
+    {
+      "id": "OP-282",
+      "domain": "transaction-queries",
+      "cases": [
+        "TransactionQueryOracleReplayTests/replaysSelectionCase"
+      ],
+      "fixtureCases": [
+        "selection-delete-active"
+      ],
+      "summary": "Deleting the saved filter a list shows keeps the same transactions, as ordinary unsaved conditions without its name. The pinned Actual's saved filter menu deletes it and clears the list to every transaction (SavedFilterMenuButton, delete-filter). The delete message is the same. The test compares the rows and conditions with those before the deletion strictly and marks only the state after it.",
+      "opened": "2026-12-31",
+      "status": "intended",
+      "decided": "2026-12-31",
+      "reason": "User decision 2026-12-31: removing a name should not change what the list shows."
+    },
+    {
+      "id": "OP-283",
+      "domain": "transaction-queries",
+      "cases": [
+        "TransactionQueryOracleReplayTests/replaysSelectionCase"
+      ],
+      "fixtureCases": [
+        "selection-saved-replaces-unsaved"
+      ],
+      "summary": "Picking a saved filter over conditions that are saved nowhere asks first and leaves the list as it is until Replace is chosen. The pinned Actual replaces them at once (Account.onApplyFilter). After Replace the filter, its join and the rows are compared strictly. Picking a saved filter with nothing unsaved asks in neither.",
+      "opened": "2026-12-31",
+      "status": "intended",
+      "decided": "2026-12-31",
+      "reason": "User decision 2026-12-31: one tap should not discard conditions that were never saved."
     }
   ]
 }
