@@ -28,6 +28,8 @@ final class SavedTransactionFiltersCoordinator {
     /// Bumped once per saved, renamed or deleted filter; the sheet plays the success haptic from it.
     private(set) var mutationFeedback = 0
     var nameDraft = ""
+    /// Whether the filter being created also becomes Spending's default. Off each time the sheet opens.
+    var setsCreatedFilterAsDefault = false
     private(set) var filterBeingDeleted: SavedTransactionFilter?
     private(set) var filterBeingRenamed: SavedTransactionFilter?
     var renameDraft = ""
@@ -41,6 +43,8 @@ final class SavedTransactionFiltersCoordinator {
     private var query: TransactionFeedQuery
     /// The saved filter the list is showing.
     private var activeFilterID: String?
+    /// Spending's default filter; nil for an account's list, which has none.
+    private let defaultFilterStore: (any SpendingDefaultFilterStore)?
     private let currency: BudgetCurrency
     private let currentRevisions: () -> (filters: UInt64, latest: UInt64)?
     @ObservationIgnored private var changes = BudgetChangeCursor()
@@ -104,6 +108,7 @@ final class SavedTransactionFiltersCoordinator {
         join: TransactionQueryJoin,
         status: TransactionStatusFilter = .all,
         activeFilterID: String? = nil,
+        defaultFilterStore: (any SpendingDefaultFilterStore)? = nil,
         currency: BudgetCurrency = .usd,
         currentRevisions: @escaping () -> (filters: UInt64, latest: UInt64)? = { (0, 0) },
         loadNames: @escaping () async -> RuleEditorOptions? = { nil },
@@ -114,6 +119,7 @@ final class SavedTransactionFiltersCoordinator {
         self.repository = repository
         self.query = TransactionFeedQuery(status: status, conditionsJoin: join, conditions: conditions)
         self.activeFilterID = activeFilterID
+        self.defaultFilterStore = defaultFilterStore
         self.currency = currency
         self.currentRevisions = currentRevisions
         self.loadNames = loadNames
@@ -175,13 +181,20 @@ final class SavedTransactionFiltersCoordinator {
         let draft = SavedTransactionFilterDraft(
             name: nameDraft.trimmingCharacters(in: .whitespacesAndNewlines), conditions: conditions, join: join
         )
+        let setsDefault = setsCreatedFilterAsDefault
         switch await write(fallback: "The filter was not saved. Try again.", {
             try await repository.createSavedTransactionFilter(context: mutationContext, draft: draft)
         }) {
         case .saved:
             nameDraft = ""
+            setsCreatedFilterAsDefault = false
             // Names are unique among live filters.
-            if let created = filters.first(where: { $0.name == draft.name }) { activate(created) }
+            guard let created = filters.first(where: { $0.name == draft.name }) else {
+                if setsDefault { statusMessage = "Saved. Reopen this list to set it as the default." }
+                return
+            }
+            if setsDefault { setDefault(created) }
+            activate(created)
         case .refused(let message): errorMessage = message
         case .abandoned: break
         }
@@ -191,6 +204,31 @@ final class SavedTransactionFiltersCoordinator {
     func updateActiveFilter() async {
         guard !isSaving, let filter = modifiedActiveFilter, let conditions else { return }
         if case .refused(let message) = await save(conditions, join: join, over: filter) { errorMessage = message }
+    }
+
+    // MARK: - Spending's default
+
+    var offersDefaultFilter: Bool { defaultFilterStore != nil }
+
+    func isDefault(_ filter: SavedTransactionFilter) -> Bool {
+        defaultFilterStore?.defaultSpendingFilterID(budgetID: budgetID) == filter.id
+    }
+
+    /// Changes only what Spending opens with, never what the list shows now.
+    func setDefault(_ filter: SavedTransactionFilter) {
+        guard filter.isSupported else { return }
+        defaultFilterStore?.setDefaultSpendingFilterID(filter.id, budgetID: budgetID)
+    }
+
+    func removeDefault() {
+        defaultFilterStore?.setDefaultSpendingFilterID(nil, budgetID: budgetID)
+    }
+
+    /// What marks the row of the filter Spending is showing. Nil for the others and on an account's list.
+    func activeText(of filter: SavedTransactionFilter) -> String? {
+        guard offersDefaultFilter, hasCurrentConditions, filter.id == activeFilterID else { return nil }
+        let isModified = query.status != .all || SavedTransactionFilterPresentation.isModified(filter, query: query)
+        return isModified ? "Filtering now (modified)" : "Filtering now"
     }
 
     // MARK: - Edit
@@ -269,10 +307,12 @@ final class SavedTransactionFiltersCoordinator {
     func confirmDelete(_ filter: SavedTransactionFilter) async {
         guard !isSaving else { return }
         filterBeingDeleted = nil
-        if case .refused(let message) = await write(fallback: "The filter was not deleted. Try again.", {
+        switch await write(fallback: "The filter was not deleted. Try again.", {
             try await repository.deleteSavedTransactionFilter(context: mutationContext, filterID: filter.id)
         }) {
-            errorMessage = message
+        case .saved: if isDefault(filter) { removeDefault() }
+        case .refused(let message): errorMessage = message
+        case .abandoned: break
         }
     }
 

@@ -135,6 +135,12 @@ struct SavedTransactionFiltersView: View {
                     .submitLabel(.done)
                     .reviewSheetFieldStyle()
                     .accessibilityIdentifier("saved-transaction-filter-name")
+                if coordinator.offersDefaultFilter {
+                    Toggle("Set as default", isOn: $coordinator.setsCreatedFilterAsDefault)
+                        .font(.subheadline)
+                        .accessibilityHint("Spending opens with this filter")
+                        .accessibilityIdentifier("saved-transaction-filter-create-default")
+                }
             } else {
                 Text("Set filters under More Filters to save them here.")
                     .font(.subheadline)
@@ -161,12 +167,26 @@ struct SavedTransactionFiltersView: View {
     }
 
     private func filterRow(_ filter: SavedTransactionFilter) -> some View {
-        HStack(spacing: 10) {
+        let activeText = coordinator.activeText(of: filter)
+        return HStack(spacing: 10) {
             Button { coordinator.apply(filter) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(SavedTransactionFilterPresentation.name(of: filter))
-                        .font(.headline)
-                        .foregroundStyle(ActualistTheme.primaryText)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(SavedTransactionFilterPresentation.name(of: filter))
+                            .font(.headline)
+                            .foregroundStyle(ActualistTheme.primaryText)
+                        if coordinator.isDefault(filter) {
+                            Image(systemName: "star.fill")
+                                .font(.footnote)
+                                .foregroundStyle(ActualistTheme.accent)
+                                .accessibilityLabel("Default filter")
+                        }
+                    }
+                    if let activeText {
+                        Label(activeText, systemImage: "line.3.horizontal.decrease")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(ActualistTheme.primaryText)
+                    }
                     conditionList(coordinator.conditionTexts(of: filter), join: coordinator.joinText(of: filter))
                     if !filter.isSupported {
                         Text("Includes conditions Actualist does not support")
@@ -179,9 +199,15 @@ struct SavedTransactionFiltersView: View {
             }
             .buttonStyle(.plain)
             .disabled(!filter.isSupported)
+            .accessibilityAddTraits(activeText == nil ? [] : .isSelected)
             .accessibilityIdentifier("saved-transaction-filter-apply-\(filter.id)")
 
             Menu {
+                if coordinator.isDefault(filter) {
+                    Button("Remove as Default", systemImage: "star.slash") { coordinator.removeDefault() }
+                } else if coordinator.offersDefaultFilter, filter.isSupported {
+                    Button("Set as Default", systemImage: "star") { coordinator.setDefault(filter) }
+                }
                 if filter.isSupported {
                     Button("Edit", systemImage: "slider.horizontal.3") {
                         isNameFocused = false

@@ -369,9 +369,7 @@ final class AppState {
         localFirstStore.fallbackServerURLString = nil
         settings.selectBudget(nil)
         settings.pendingNewTransactionIDsByAccount = [:]
-        settings.accountOrderByBudgetID = [:]
-        settings.defaultAccountIDByBudgetID = [:]
-        settings.categoryGroupExpansionByBudgetID = [:]
+        settings.clearBudgetViewPreferences()
         updateApplicationBadge()
         forgetBackgroundSettingsForNewConnection()
         serverBudgetList.endConnection(in: &settings)

@@ -58,6 +58,9 @@ struct AppSettings: Codable, Equatable {
     /// Device-local, because FinanceKit IDs differ on every device.
     var walletAccountLinksByBudgetID: [String: [String: String]] = [:]
     var categoryGroupExpansionByBudgetID: [String: BudgetGroupExpansion] = [:]
+    /// The saved filter Spending opens with: budget → saved filter ID. Only the ID, so the list
+    /// follows the filter as it is now.
+    var defaultSpendingFilterIDByBudgetID: [String: String] = [:]
     var reportCardOrder: [ReportCardKind] = ReportCardOrderPreference.defaultOrder
     var backgroundTransactionRefreshEnabled: Bool = false
     /// Optional background bank sync for every provider (SimpleFIN and
@@ -105,6 +108,7 @@ struct AppSettings: Codable, Equatable {
         defaultAccountIDByBudgetID: [String: String] = [:],
         walletAccountLinksByBudgetID: [String: [String: String]] = [:],
         categoryGroupExpansionByBudgetID: [String: BudgetGroupExpansion] = [:],
+        defaultSpendingFilterIDByBudgetID: [String: String] = [:],
         reportCardOrder: [ReportCardKind] = ReportCardOrderPreference.defaultOrder,
         backgroundTransactionRefreshEnabled: Bool = false,
         simplefinBackgroundSyncEnabled: Bool = false,
@@ -138,6 +142,7 @@ struct AppSettings: Codable, Equatable {
         self.defaultAccountIDByBudgetID = defaultAccountIDByBudgetID
         self.walletAccountLinksByBudgetID = walletAccountLinksByBudgetID
         self.categoryGroupExpansionByBudgetID = categoryGroupExpansionByBudgetID
+        self.defaultSpendingFilterIDByBudgetID = defaultSpendingFilterIDByBudgetID
         self.reportCardOrder = ReportCardOrderPreference.normalized(reportCardOrder)
         self.backgroundTransactionRefreshEnabled = backgroundTransactionRefreshEnabled
         self.simplefinBackgroundSyncEnabled = simplefinBackgroundSyncEnabled
@@ -220,6 +225,10 @@ struct AppSettings: Codable, Equatable {
         categoryGroupExpansionByBudgetID = container.lenient(
             [String: BudgetGroupExpansion].self,
             forKey: .categoryGroupExpansionByBudgetID
+        ) ?? [:]
+        defaultSpendingFilterIDByBudgetID = container.lenient(
+            [String: String].self,
+            forKey: .defaultSpendingFilterIDByBudgetID
         ) ?? [:]
         let persistedReportCardOrder = container.lenient(
             [String].self,
@@ -318,6 +327,14 @@ struct AppSettings: Codable, Equatable {
         }
     }
 
+    /// An erase forgets how every budget was arranged and filtered on this device.
+    mutating func clearBudgetViewPreferences() {
+        accountOrderByBudgetID = [:]
+        defaultAccountIDByBudgetID = [:]
+        categoryGroupExpansionByBudgetID = [:]
+        defaultSpendingFilterIDByBudgetID = [:]
+    }
+
     private mutating func movePerBudgetEntries(from oldID: String, to newID: String) {
         func move<Value>(_ entries: inout [String: Value]) {
             if let entry = entries.removeValue(forKey: oldID) { entries[newID] = entry }
@@ -326,6 +343,7 @@ struct AppSettings: Codable, Equatable {
         move(&defaultAccountIDByBudgetID)
         move(&walletAccountLinksByBudgetID)
         move(&categoryGroupExpansionByBudgetID)
+        move(&defaultSpendingFilterIDByBudgetID)
         move(&backgroundPreferencesByBudgetID)
         // Keyed by `<budget ID>|<account ID>`.
         for (key, transactionIDs) in pendingNewTransactionIDsByAccount where key.hasPrefix("\(oldID)|") {

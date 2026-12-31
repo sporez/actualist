@@ -178,6 +178,15 @@ extension AppState {
         settingsStore.save(settings)
     }
 
+    func defaultSpendingFilterID(budgetID: String) -> String? {
+        settings.defaultSpendingFilterIDByBudgetID[budgetID]
+    }
+
+    func setDefaultSpendingFilterID(_ filterID: String?, budgetID: String) {
+        settings.defaultSpendingFilterIDByBudgetID[budgetID] = filterID
+        settingsStore.save(settings)
+    }
+
     func updateReportCardOrder(_ reportCardOrder: [ReportCardKind]) {
         settings.reportCardOrder = ReportCardOrderPreference.normalized(reportCardOrder)
         settingsStore.save(settings)
@@ -209,3 +218,4 @@ extension AppState {
 }
 
 extension AppState: BudgetGroupExpansionStore {}
+extension AppState: SpendingDefaultFilterStore {}

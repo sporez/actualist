@@ -135,6 +135,14 @@ final class AccountTransactionsViewModel {
         readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: query))
     }
 
+    /// Starts the list on a saved filter. The feed reads it as it appears, so no unfiltered page loads first.
+    func open(with filter: SavedTransactionFilter, budgetID: String) {
+        guard filter.isSupported, let conditions = filter.queryConditions, let join = filter.queryJoin,
+              readSession.acceptsBudget(budgetID) else { return }
+        let query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions)
+        restoreSearch(query, text: "", savedID: filter.id, budgetID: budgetID)
+    }
+
     func resetFeedSelection() {
         isSearchFieldVisible = false
         readSession.cancelAndReset()

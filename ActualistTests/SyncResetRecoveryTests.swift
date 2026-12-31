@@ -312,6 +312,7 @@ struct SyncResetRecoveryTests {
                 defaultAccountIDByBudgetID: [id: "checking", "other": "cash"],
                 walletAccountLinksByBudgetID: [id: ["card": "checking"], "other": ["card": "cash"]],
                 categoryGroupExpansionByBudgetID: [id: BudgetGroupExpansion(choices: ["bills": false])],
+                defaultSpendingFilterIDByBudgetID: [id: "filter", "other": "other-filter"],
                 backgroundTransactionRefreshEnabled: backgroundOn,
                 simplefinBackgroundSyncEnabled: backgroundOn,
                 backgroundPreferencesByBudgetID: [

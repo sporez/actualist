@@ -89,6 +89,11 @@ struct AccountTransactionsView: View {
         return SavedTransactionFilterPresentation.activeTitle(of: filter, query: viewModel.activeFeedQuery)
     }
 
+    private var activeFilterIsDefault: Bool {
+        guard scope == .spending, let budgetID, let filterID = viewModel.activeSavedFilterID else { return false }
+        return appState.defaultSpendingFilterID(budgetID: budgetID) == filterID
+    }
+
     private var presentTransactionFilters: () -> Void {
         {
             transactionFilterPresentation.present(
@@ -181,6 +186,7 @@ struct AccountTransactionsView: View {
                     status: viewModel.statusFilter,
                     structuredConditionCount: viewModel.activeFeedQuery.conditions.count,
                     savedFilterTitle: activeSavedFilterTitle,
+                    isDefaultFilter: activeFilterIsDefault,
                     onSelectStatus: { filter in
                         Task {
                             await viewModel.selectFilter(filter, budgetID: budgetID, repository: transactionRepository)
@@ -426,6 +432,10 @@ struct AccountTransactionsView: View {
         }
         .task {
             accountSearch.attach(viewModel, budgetID: budgetID)
+            if let spendingVisit {
+                await spendingVisit.defaultFilter.open(viewModel, state: appState)
+                guard !Task.isCancelled else { return }
+            }
             await viewModel.feedDidAppear(
                 budgetID: budgetID,
                 changeRevision: appState.dataRevision(of: AccountTransactionsViewModel.followedCaches),

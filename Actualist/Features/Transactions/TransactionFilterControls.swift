@@ -80,11 +80,23 @@ struct TransactionStructuredFilterIndicator: View {
     let conditionCount: Int
     /// The saved filter's name; nil for conditions that came from none.
     let savedFilterTitle: String?
+    /// Whether the saved filter is the one Spending opens with.
+    let isDefaultFilter: Bool
     let onEdit: () -> Void
     let onClear: () -> Void
 
     private var conditionSummary: String {
         CountedNoun.text(conditionCount, "condition")
+    }
+
+    private var systemImage: String {
+        guard savedFilterTitle != nil else { return "slider.horizontal.3" }
+        return isDefaultFilter ? "star.fill" : "bookmark"
+    }
+
+    private var accessibilityTitle: String {
+        guard let savedFilterTitle else { return "More Filters" }
+        return isDefaultFilter ? "\(savedFilterTitle), default filter" : savedFilterTitle
     }
 
     var body: some View {
@@ -95,11 +107,11 @@ struct TransactionStructuredFilterIndicator: View {
         ) {
             Button(action: onEdit) {
                 TransactionFilterIndicatorLabel(
-                    systemImage: savedFilterTitle == nil ? "slider.horizontal.3" : "bookmark",
+                    systemImage: systemImage,
                     title: savedFilterTitle ?? "More Filters: \(conditionCount)"
                 )
             }
-            .accessibilityLabel("\(savedFilterTitle ?? "More Filters"), \(conditionSummary)")
+            .accessibilityLabel("\(accessibilityTitle), \(conditionSummary)")
             .accessibilityHint("Edits the filter conditions")
             .accessibilityIdentifier("transaction-filter-edit-structured")
         }
@@ -161,6 +173,7 @@ struct TransactionActiveFilterSections: View {
     let status: TransactionStatusFilter
     let structuredConditionCount: Int
     let savedFilterTitle: String?
+    let isDefaultFilter: Bool
     let onSelectStatus: (TransactionStatusFilter) -> Void
     let onEditStructured: () -> Void
     let onClearStructured: () -> Void
@@ -178,6 +191,7 @@ struct TransactionActiveFilterSections: View {
                     TransactionStructuredFilterIndicator(
                         conditionCount: structuredConditionCount,
                         savedFilterTitle: savedFilterTitle,
+                        isDefaultFilter: isDefaultFilter,
                         onEdit: onEditStructured,
                         onClear: onClearStructured
                     )

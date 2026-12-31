@@ -39,6 +39,7 @@ final class SavedTransactionFiltersPresentation {
             join: viewModel.activeFeedQuery.conditionsJoin,
             status: viewModel.statusFilter,
             activeFilterID: viewModel.activeSavedFilterID,
+            defaultFilterStore: viewModel.scope == .spending ? appState : nil,
             currency: store.budgetCurrency(budgetID: budgetID),
             currentRevisions: {
                 guard isCurrentSession() else { return nil }

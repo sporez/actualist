@@ -434,7 +434,82 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(!coordinator.isSaving)
     }
 
-    private func failingCoordinator(_ error: any Error) -> SavedTransactionFiltersCoordinator {
+    @Test func onlyASavedFilterBecomesSpendingsDefaultAndDeletingItClearsThat() async throws {
+        let storeTests = LocalFirstActualStoreTests()
+        let bundle = try await storeTests.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.filterSchema)
+        let state = try storeTests.makeAppState(for: bundle)
+        func coordinator(
+            _ conditions: [TransactionQueryCondition], store: (any SpendingDefaultFilterStore)?
+        ) -> SavedTransactionFiltersCoordinator {
+            SavedTransactionFiltersCoordinator(
+                mutationContext: SavedTransactionFilterMutationContext(
+                    budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
+                ),
+                repository: bundle.store.savedFilters,
+                conditions: conditions, join: .and, defaultFilterStore: store, onApply: { _ in }
+            )
+        }
+
+        let first = coordinator([.accountOnBudget(true)], store: state)
+        #expect(first.offersDefaultFilter && !first.setsCreatedFilterAsDefault)
+        first.nameDraft = "On Budget"
+        await first.saveCurrentConditions()
+        let onBudget = try #require(first.filters.first)
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+
+        // The same conditions again are refused, which must not make the older filter the default.
+        first.nameDraft = "Again"
+        first.setsCreatedFilterAsDefault = true
+        await first.saveCurrentConditions()
+        #expect(first.errorMessage != nil && first.setsCreatedFilterAsDefault)
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+
+        let second = coordinator([.accountOnBudget(false)], store: state)
+        second.nameDraft = "Off Budget"
+        second.setsCreatedFilterAsDefault = true
+        await second.saveCurrentConditions()
+        let offBudget = try #require(second.filters.first { $0.name == "Off Budget" })
+        #expect(second.isDefault(offBudget) && !second.isDefault(onBudget))
+        #expect(!second.setsCreatedFilterAsDefault)
+        #expect(state.settingsStore.load().defaultSpendingFilterIDByBudgetID == ["group-1": offBudget.id])
+
+        // Choosing another default changes nothing about what the list shows.
+        second.setDefault(onBudget)
+        #expect(second.isDefault(onBudget) && !second.isDefault(offBudget))
+        #expect(second.activeText(of: offBudget) == "Filtering now")
+        #expect(second.activeText(of: onBudget) == nil)
+        second.removeDefault()
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+
+        second.setDefault(onBudget)
+        await second.confirmDelete(offBudget)
+        #expect(second.isDefault(onBudget))
+        await second.confirmDelete(onBudget)
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == nil)
+
+        let account = coordinator([.accountOnBudget(true)], store: nil)
+        #expect(!account.offersDefaultFilter)
+    }
+
+    @Test(arguments: [CancellationError() as any Error, LocalFirstError.invalidLocalWrite("internal detail")])
+    func aSaveOrDeleteThatFailsLeavesSpendingsDefault(_ error: any Error) async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
+        state.setDefaultSpendingFilterID(Self.existingFilter.id, budgetID: "budget")
+        let coordinator = failingCoordinator(error, defaultFilterStore: state)
+        coordinator.nameDraft = "Accounts"
+        coordinator.setsCreatedFilterAsDefault = true
+
+        await coordinator.saveCurrentConditions()
+        await coordinator.confirmDelete(Self.existingFilter)
+
+        #expect(coordinator.setsCreatedFilterAsDefault)
+        #expect(coordinator.isDefault(Self.existingFilter))
+    }
+
+    private func failingCoordinator(
+        _ error: any Error, defaultFilterStore: (any SpendingDefaultFilterStore)? = nil
+    ) -> SavedTransactionFiltersCoordinator {
         let repository = SavedFilterRepositoryFake(result: .available([]), gate: SavedFilterTestGate())
         repository.mutationError = error
         return SavedTransactionFiltersCoordinator(
@@ -442,6 +517,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: repository,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
+            defaultFilterStore: defaultFilterStore,
             onApply: { _ in }
         )
     }

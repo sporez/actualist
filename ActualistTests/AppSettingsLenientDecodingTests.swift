@@ -20,6 +20,7 @@ struct AppSettingsLenientDecodingTests {
           "backgroundRefreshDebug": "not an object",
           "shortcutsEnabled": "yes",
           "showTotalAssigned": true,
+          "defaultSpendingFilterIDByBudgetID": ["filter"],
           "serverBudgetList": {"serverURLString": "https://sync.example", "budgets": "not a list"}
         }
         """
@@ -34,6 +35,7 @@ struct AppSettingsLenientDecodingTests {
         #expect(settings.backgroundRefreshDebug == BackgroundRefreshDebugInfo())
         #expect(settings.shortcutsEnabled)
         #expect(settings.showTotalAssigned)
+        #expect(settings.defaultSpendingFilterIDByBudgetID.isEmpty)
         #expect(settings.serverBudgetList == nil)
         #expect(defaults.data(forKey: AppSettingsStore.corruptBackupKey) == nil)
     }

@@ -93,7 +93,7 @@ For the `AppState` boundary follow `AGENTS.md` → State And Data Ownership.
 
 ### Transactions and spending
 
-- Spending tab: `SpendingTransactionsView.swift`, hosted by `MainTabView` and `AdaptiveRootShell`. It is not a separate feature directory. `SpendingVisit` retains visit state across shell changes. `NotificationTransactionVisit` coordinates alert review and highlights.
+- Spending tab: `SpendingTransactionsView.swift`, hosted by `MainTabView` and `AdaptiveRootShell`. It is not a separate feature directory. `SpendingVisit` retains visit state across shell changes. `NotificationTransactionVisit` coordinates alert review and highlights. `SpendingDefaultFilterOpening` applies the device's default saved filter as a visit first opens.
 - Account feed and summaries: `AccountTransactionsView.swift`, `AccountTransactionsViewModel.swift`, `AccountTransactionFeedProjection.swift`, and presentation siblings.
 - Cached feed reads: `TransactionWorkflows.swift` (`store.transactions`), with typed keys from `TransactionFeedCacheKey.swift` and one `TransactionFeedCacheWorkflows` collaborator. Do not add a second feed cache in the view model.
 - Editor UI/state: `TransactionEditorView.swift`, `TransactionEditorViewModel.swift`, `TransactionEditorSession.swift`. Shell presentation is `RootTransactionEditorPresenter.swift`.

@@ -1,0 +1,215 @@
+import XCTest
+
+/// Spending's default saved filter, on the demo's rows: Index Fund is off budget, the others are on budget.
+@MainActor
+final class SpendingDefaultFilterUITests: XCTestCase {
+    private static let onBudgetRow = "transaction-row-int-00157"
+    private static let offBudgetRow = "transaction-row-market-change-11"
+    private static let utilitiesRow = "transaction-row-util-00145"
+    private static let diningRow = "transaction-row-din-00151"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testFilterSavedAsDefaultOpensSpendingFilteredUntilRemoved() throws {
+        var app = launchSpending(replaceDemo: true)
+        assertRows([Self.onBudgetRow, Self.offBudgetRow], missing: [], in: app)
+        filterMenu("transaction-more-filters", in: app)
+        let operation = app.buttons["transaction-filter-operation-account"]
+        XCTAssertTrue(operation.waitForExistence(timeout: 5))
+        operation.tap()
+        app.buttons["Is on budget"].tap()
+        app.buttons["transaction-filter-apply"].tap()
+        assertRows([Self.onBudgetRow], missing: [Self.offBudgetRow], in: app)
+
+        openSavedFilters(in: app)
+        let toggle = app.switches["saved-transaction-filter-create-default"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        let name = app.textFields["saved-transaction-filter-name"]
+        name.tap()
+        name.typeText("On Budget")
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        attachAppScreenshot(named: "spending-default-create-\(layoutName(in: app))", app: app)
+        app.buttons["saved-transaction-filter-save"].tap()
+        let saved = savedFilter("On Budget", in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        XCTAssertTrue(saved.label.contains("Default filter"), saved.label)
+        XCTAssertTrue(saved.label.contains("Filtering now"), saved.label)
+        XCTAssertTrue(saved.isSelected)
+        attachAppScreenshot(named: "spending-default-saved-\(layoutName(in: app))", app: app)
+        closeSavedFilters(in: app)
+
+        app = relaunchSpending(app)
+        XCTAssertTrue(activeFilter(in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(activeFilter(in: app).label, "On Budget, default filter, 1 condition")
+        assertRows([Self.onBudgetRow], missing: [Self.offBudgetRow], in: app)
+        attachAppScreenshot(named: "spending-default-relaunched-\(layoutName(in: app))", app: app)
+
+        // Clearing lasts through a tab change, and an account's register never takes the default.
+        app.buttons["transaction-filter-clear-structured"].tap()
+        assertRows([Self.onBudgetRow, Self.offBudgetRow], missing: [], in: app)
+        openAccount("Index Fund", rowID: "invest", in: app)
+        assertRows([Self.offBudgetRow], missing: [], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+        app.buttons["Account Actions"].tap()
+        app.buttons["Filter Transactions"].tap()
+        app.buttons["transaction-saved-filters"].tap()
+        XCTAssertTrue(savedFilter("On Budget", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(savedFilter("On Budget", in: app).label.contains("Default filter"))
+        app.buttons["Actions for On Budget"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Remove as Default"].exists || app.buttons["Set as Default"].exists)
+        app.buttons["Edit"].tap()
+        app.buttons["transaction-filter-cancel"].tap()
+        closeSavedFilters(in: app)
+        select("Spending", in: app)
+        assertRows([Self.onBudgetRow, Self.offBudgetRow], missing: [], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+
+        app = relaunchSpending(app)
+        XCTAssertTrue(activeFilter(in: app).waitForExistence(timeout: 10))
+        openSavedFilters(in: app)
+        savedFilterAction("Remove as Default", of: "On Budget", in: app)
+        XCTAssertFalse(savedFilter("On Budget", in: app).label.contains("Default filter"))
+        closeSavedFilters(in: app)
+        XCTAssertEqual(activeFilter(in: app).label, "On Budget, 1 condition")
+
+        app = relaunchSpending(app)
+        assertRows([Self.onBudgetRow, Self.offBudgetRow], missing: [], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+    }
+
+    func testDefaultChosenFromTheMenuWaitsForTheNextLaunchAndGoesWithItsFilter() throws {
+        var app = launchSpending(replaceDemo: true)
+        openSavedFilters(in: app)
+        XCTAssertFalse(app.switches["saved-transaction-filter-create-default"].exists)
+        savedFilterAction("Set as Default", of: "Food and Dining", in: app, screenshot: "spending-default-menu")
+        let food = savedFilter("Food and Dining", in: app)
+        XCTAssertTrue(food.label.contains("Default filter"), food.label)
+        XCTAssertFalse(food.label.contains("Filtering now"), food.label)
+        XCTAssertFalse(savedFilter("Large Purchases", in: app).label.contains("Default filter"))
+        attachAppScreenshot(named: "spending-default-chosen-\(layoutName(in: app))", app: app)
+        closeSavedFilters(in: app)
+        assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+
+        app = relaunchSpending(app)
+        assertRows([Self.diningRow], missing: [Self.utilitiesRow], in: app)
+        XCTAssertEqual(activeFilter(in: app).label, "Food and Dining, default filter, 1 condition")
+
+        // Leaving the sheet without saving keeps the default, and the switch starts off again.
+        openSavedFilters(in: app)
+        let toggle = app.switches["saved-transaction-filter-create-default"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        closeSavedFilters(in: app)
+        openSavedFilters(in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(savedFilter("Food and Dining", in: app).label.contains("Default filter"))
+
+        savedFilterAction("Delete", of: "Food and Dining", in: app)
+        let confirm = app.buttons["Delete Food and Dining"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(savedFilter("Food and Dining", in: app).waitForNonExistence(timeout: 5))
+        closeSavedFilters(in: app)
+
+        app = relaunchSpending(app)
+        assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
+        XCTAssertFalse(activeFilter(in: app).exists)
+    }
+
+    // MARK: - Spending
+
+    private func launchSpending(replaceDemo: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-actualist-demo", "-actualist-screen", "spending"]
+        if replaceDemo { app.launchArguments.append("-actualist-replace-demo-for-ui-testing") }
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Spending"].waitForExistence(timeout: 15))
+        return app
+    }
+
+    private func relaunchSpending(_ app: XCUIApplication) -> XCUIApplication {
+        app.terminate()
+        return launchSpending(replaceDemo: false)
+    }
+
+    private func assertRows(_ shown: [String], missing: [String], in app: XCUIApplication) {
+        for row in shown { XCTAssertTrue(app.buttons[row].waitForExistence(timeout: 10), "\(row) is not listed") }
+        for row in missing { XCTAssertTrue(app.buttons[row].waitForNonExistence(timeout: 5), "\(row) is listed") }
+    }
+
+    private func activeFilter(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["transaction-filter-edit-structured"]
+    }
+
+    private func filterMenu(_ item: String, in app: XCUIApplication) {
+        app.buttons["transaction-actions-menu"].tap()
+        app.buttons["Filter Transactions"].tap()
+        let button = app.buttons[item]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    // MARK: - Saved Filters
+
+    private func openSavedFilters(in app: XCUIApplication) {
+        filterMenu("transaction-saved-filters", in: app)
+        XCTAssertTrue(app.staticTexts["Saved Filters"].waitForExistence(timeout: 5))
+        XCTAssertTrue(savedFilter("Large Purchases", in: app).waitForExistence(timeout: 10))
+    }
+
+    private func closeSavedFilters(in app: XCUIApplication) {
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5))
+    }
+
+    private func savedFilter(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'saved-transaction-filter-apply-' AND label BEGINSWITH %@", name
+        )).firstMatch
+    }
+
+    private func savedFilterAction(
+        _ title: String, of name: String, in app: XCUIApplication, screenshot: String? = nil
+    ) {
+        app.buttons["Actions for \(name)"].tap()
+        let action = app.buttons[title]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        if let screenshot { attachAppScreenshot(named: "\(screenshot)-\(layoutName(in: app))", app: app) }
+        action.tap()
+        XCTAssertTrue(action.waitForNonExistence(timeout: 5))
+    }
+
+    // MARK: - Navigation
+
+    private func select(_ title: String, in app: XCUIApplication) {
+        if app.tabBars.firstMatch.exists {
+            app.tabBars.firstMatch.buttons[title].tap()
+        } else {
+            app.collectionViews["Sidebar"].staticTexts[title].tap()
+        }
+    }
+
+    private func openAccount(_ name: String, rowID: String, in app: XCUIApplication) {
+        if app.usesCompactLayout {
+            select("Accounts", in: app)
+            let row = app.buttons["account-row-\(rowID)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            row.tap()
+        } else {
+            select(name, in: app)
+        }
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
+    }
+
+    private func layoutName(in app: XCUIApplication) -> String {
+        app.usesCompactLayout ? "compact" : "wide"
+    }
+}

@@ -8,6 +8,7 @@ import Observation
 final class SpendingVisit {
     let model = AccountTransactionsViewModel(scope: .spending)
     let review = NotificationTransactionVisit()
+    let defaultFilter = SpendingDefaultFilterOpening()
     /// The list's Make Transfer warning, which `RootView` presents because the list's host is disposable.
     var transferWarning: MakeTransferWarning?
     #if DEBUG && targetEnvironment(simulator)
