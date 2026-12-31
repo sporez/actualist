@@ -63,7 +63,7 @@ struct TransactionStatusFilterIndicator: View {
                     onSelect: onSelect
                 )
             } label: {
-                TransactionFilterIndicatorLabel(
+                ActiveFilterLabel(
                     systemImage: "line.3.horizontal.decrease",
                     title: "Filtered: \(selection.title)"
                 )
@@ -106,7 +106,7 @@ struct TransactionStructuredFilterIndicator: View {
             onClear: onClear
         ) {
             Button(action: onEdit) {
-                TransactionFilterIndicatorLabel(
+                ActiveFilterLabel(
                     systemImage: systemImage,
                     title: savedFilterTitle ?? "More Filters: \(conditionCount)"
                 )
@@ -146,26 +146,6 @@ private struct TransactionFilterIndicatorRow<Pill: View>: View {
             .accessibilityIdentifier(clearAccessibilityIdentifier)
             Spacer(minLength: 0)
         }
-    }
-}
-
-private struct TransactionFilterIndicatorLabel: View {
-    let systemImage: String
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-            Text(title)
-                .lineLimit(2)
-            Image(systemName: "chevron.down")
-                .font(.caption.weight(.bold))
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(ActualistTheme.primaryText)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
     }
 }
 

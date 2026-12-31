@@ -250,6 +250,33 @@ struct ReportExplorerViewModelTests {
         #expect(model.displaySnapshot?.query == source.query)
     }
 
+    @Test func rememberedFiltersDropDeletedItemsBeforeTheReportIsShown() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
+        let model = ReportExplorerViewModel(reportCard: .cashFlow)
+        var filters = model.defaultFilters
+        filters.accounts = .only(["checking", "deleted"])
+        let remembered = RememberedReportFilters(filters, defaults: model.defaultFilters)
+        state.setRememberedReportFilters(remembered, for: .cashFlow, budgetID: "budget")
+        let catalog = ReportExplorerFilterCatalog(accounts: ["checking", "savings"].map {
+            ReportExplorerAccountFilterOption(id: $0, name: $0, isOffBudget: false, isClosed: false)
+        }, categories: [])
+        let repository = ControlledExplorerRepository(plans: ["budget": [
+            .snapshot(makeSnapshot(query: model.query, total: 1, catalog: catalog)),
+            .snapshot(makeSnapshot(query: model.query, total: 2, catalog: catalog)),
+        ]])
+
+        model.openFilters(budgetID: "budget", memory: state)
+        await model.load(budgetID: "budget", repository: repository, privacyModeEnabled: false)
+
+        #expect(repository.requestedQueries.map(\.filters.accounts) == [.only(["checking", "deleted"]), .only(["checking"])])
+        #expect(model.filters.accounts == .only(["checking"]))
+        #expect(model.activeFilterCount == 1)
+        #expect(model.snapshot?.totals.net == 2)
+        // Opening a report writes nothing, so an account that comes back is chosen again.
+        #expect(state.rememberedReportFilters(for: .cashFlow, budgetID: "budget") == remembered)
+    }
+
     @Test func budgetSwitchClearsOldSnapshotWhileNewBudgetIsPendingThenPublishesNewResult() async throws {
         let now = try reportDate(year: 2026, month: 1, day: 31)
         let model = ReportExplorerViewModel(reportCard: .cashFlow, now: now)

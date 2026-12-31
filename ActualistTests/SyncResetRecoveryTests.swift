@@ -302,6 +302,8 @@ struct SyncResetRecoveryTests {
     func selectingABudgetMovesPerBudgetSettingsOnlyForTheSameFile(
         fileID: String, groupID: String, moves: Bool
     ) {
+        let reportDefaults = ReportExplorerFilters.defaults(for: .cashFlow)
+        let remembered = RememberedReportFilters(reportDefaults, defaults: reportDefaults)
         func makeSettings(selected: ActualBudget, entriesUnder id: String, backgroundOn: Bool = true) -> AppSettings {
             AppSettings(
                 selectedBudgetID: selected.syncID,
@@ -313,6 +315,7 @@ struct SyncResetRecoveryTests {
                 walletAccountLinksByBudgetID: [id: ["card": "checking"], "other": ["card": "cash"]],
                 categoryGroupExpansionByBudgetID: [id: BudgetGroupExpansion(choices: ["bills": false])],
                 defaultSpendingFilterIDByBudgetID: [id: "filter", "other": "other-filter"],
+                rememberedReportFiltersByBudgetID: [id: ["cashFlow": remembered], "other": ["netWorth": remembered]],
                 backgroundTransactionRefreshEnabled: backgroundOn,
                 simplefinBackgroundSyncEnabled: backgroundOn,
                 backgroundPreferencesByBudgetID: [

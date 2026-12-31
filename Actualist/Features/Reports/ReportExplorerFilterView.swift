@@ -8,20 +8,22 @@ struct ReportExplorerFilterView: View {
 
     let metric: ReportExplorerMetric
     let catalog: ReportExplorerFilterCatalog
-    let onApply: (ReportExplorerFilters) -> Void
+    let onApply: (ReportExplorerFilterDraft) -> Void
 
     init(
         metric: ReportExplorerMetric,
         filters: ReportExplorerFilters,
+        remembersFilters: Bool,
         defaults: ReportExplorerFilters,
         catalog: ReportExplorerFilterCatalog,
-        onApply: @escaping (ReportExplorerFilters) -> Void
+        onApply: @escaping (ReportExplorerFilterDraft) -> Void
     ) {
         self.metric = metric
         self.catalog = catalog
         self.onApply = onApply
         _draft = State(initialValue: ReportExplorerFilterDraft(
             filters: filters,
+            remembersFilters: remembersFilters,
             defaults: defaults,
             accounts: catalog.accounts,
             categories: catalog.categories(for: metric)
@@ -44,6 +46,7 @@ struct ReportExplorerFilterView: View {
                 .controlSize(.small)
                 .tint(ActualistTheme.accent)
                 .accessibilityIdentifier("report-filter-reset")
+                rememberSection
                 accountSection
                 if metric.supportsCategoryFilters {
                     categorySection
@@ -70,6 +73,23 @@ struct ReportExplorerFilterView: View {
         .presentationSizing(.page.fitted(horizontal: true, vertical: false))
         .presentationBackground(ActualistTheme.background)
         .accessibilityIdentifier("report-filter-sheet")
+    }
+
+    /// The explanation is below the switch, not in its label, so the switch stays beside its title
+    /// at accessibility text sizes. VoiceOver reads it as the switch's hint.
+    private var rememberSection: some View {
+        let explanation = "Use these filters whenever you open this report."
+        return VStack(alignment: .leading, spacing: 4) {
+            Toggle("Remember Filters", isOn: $draft.remembersFilters)
+                .accessibilityHint(explanation)
+                .accessibilityIdentifier("report-filter-remember")
+            Text(explanation)
+                .font(.footnote)
+                .foregroundStyle(ActualistTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+        }
+        .actualistReviewCard(padding: 14)
     }
 
     private var accountSection: some View {
@@ -234,7 +254,7 @@ struct ReportExplorerFilterView: View {
     }
 
     private func applyDraft() {
-        onApply(draft.filters)
+        onApply(draft)
         dismiss()
     }
 }

@@ -20,6 +20,18 @@ struct ReportExplorerView: View {
             VStack(spacing: 14) {
                 ReportExplorerRangeSummary(viewModel: viewModel)
 
+                if let title = viewModel.activeFilterTitle {
+                    Button {
+                        isFilterPresented = true
+                    } label: {
+                        ActiveFilterLabel(systemImage: "line.3.horizontal.decrease", title: title)
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Report filtered, \(title)")
+                    .accessibilityHint("Edits this report's filters")
+                    .accessibilityIdentifier("report-filter-active")
+                }
+
                 if let message = viewModel.invalidRangeMessage ?? viewModel.errorMessage {
                     ReportsErrorBanner(message: message)
                 }
@@ -62,7 +74,9 @@ struct ReportExplorerView: View {
                     ContentUnavailableView(
                         "No Activity in This Range",
                         systemImage: "chart.xyaxis.line",
-                        description: Text("Choose another date range to explore this report.")
+                        description: Text(viewModel.activeFilterTitle == nil
+                            ? "Choose another date range to explore this report."
+                            : "Choose another date range or change this report's filters.")
                     )
                     .foregroundStyle(ActualistTheme.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: 280)
@@ -92,6 +106,7 @@ struct ReportExplorerView: View {
                         : "line.3.horizontal.decrease.circle.fill")
                 }
                 .accessibilityLabel("Report filters")
+                .accessibilityValue(viewModel.activeFilterTitle ?? "")
                 .accessibilityIdentifier("report-filter-button")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -159,11 +174,13 @@ struct ReportExplorerView: View {
             ReportExplorerFilterView(
                 metric: viewModel.query.metric,
                 filters: viewModel.filters,
+                remembersFilters: viewModel.remembersFilters,
                 defaults: viewModel.defaultFilters,
                 catalog: viewModel.filterCatalog,
-                onApply: { viewModel.applyFilters($0) }
+                onApply: { viewModel.apply($0, memory: appState) }
             )
         }
+        .onBudgetSessionChange { isFilterPresented = false }
         .task(id: loadIdentity) {
             await viewModel.load(using: appState)
         }
@@ -241,6 +258,7 @@ private struct ReportExplorerTotalsView: View {
                 .font(ActualistTypography.workScreenAmount(for: density))
                 .foregroundStyle(ActualistTheme.primaryText)
                 .minimumScaleFactor(0.72)
+                .accessibilityIdentifier("report-primary-total")
 
             if !viewModel.secondaryTotals.isEmpty {
                 Divider()

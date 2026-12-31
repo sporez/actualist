@@ -61,6 +61,8 @@ struct AppSettings: Codable, Equatable {
     /// The saved filter Spending opens with: budget → saved filter ID. Only the ID, so the list
     /// follows the filter as it is now.
     var defaultSpendingFilterIDByBudgetID: [String: String] = [:]
+    /// Budget → `ReportCardKind` raw value → the filters that report opens with.
+    var rememberedReportFiltersByBudgetID: [String: [String: RememberedReportFilters]] = [:]
     var reportCardOrder: [ReportCardKind] = ReportCardOrderPreference.defaultOrder
     var backgroundTransactionRefreshEnabled: Bool = false
     /// Optional background bank sync for every provider (SimpleFIN and
@@ -109,6 +111,7 @@ struct AppSettings: Codable, Equatable {
         walletAccountLinksByBudgetID: [String: [String: String]] = [:],
         categoryGroupExpansionByBudgetID: [String: BudgetGroupExpansion] = [:],
         defaultSpendingFilterIDByBudgetID: [String: String] = [:],
+        rememberedReportFiltersByBudgetID: [String: [String: RememberedReportFilters]] = [:],
         reportCardOrder: [ReportCardKind] = ReportCardOrderPreference.defaultOrder,
         backgroundTransactionRefreshEnabled: Bool = false,
         simplefinBackgroundSyncEnabled: Bool = false,
@@ -143,6 +146,7 @@ struct AppSettings: Codable, Equatable {
         self.walletAccountLinksByBudgetID = walletAccountLinksByBudgetID
         self.categoryGroupExpansionByBudgetID = categoryGroupExpansionByBudgetID
         self.defaultSpendingFilterIDByBudgetID = defaultSpendingFilterIDByBudgetID
+        self.rememberedReportFiltersByBudgetID = rememberedReportFiltersByBudgetID
         self.reportCardOrder = ReportCardOrderPreference.normalized(reportCardOrder)
         self.backgroundTransactionRefreshEnabled = backgroundTransactionRefreshEnabled
         self.simplefinBackgroundSyncEnabled = simplefinBackgroundSyncEnabled
@@ -229,6 +233,10 @@ struct AppSettings: Codable, Equatable {
         defaultSpendingFilterIDByBudgetID = container.lenient(
             [String: String].self,
             forKey: .defaultSpendingFilterIDByBudgetID
+        ) ?? [:]
+        rememberedReportFiltersByBudgetID = container.lenient(
+            [String: [String: RememberedReportFilters]].self,
+            forKey: .rememberedReportFiltersByBudgetID
         ) ?? [:]
         let persistedReportCardOrder = container.lenient(
             [String].self,
@@ -333,6 +341,7 @@ struct AppSettings: Codable, Equatable {
         defaultAccountIDByBudgetID = [:]
         categoryGroupExpansionByBudgetID = [:]
         defaultSpendingFilterIDByBudgetID = [:]
+        rememberedReportFiltersByBudgetID = [:]
     }
 
     private mutating func movePerBudgetEntries(from oldID: String, to newID: String) {
@@ -344,6 +353,7 @@ struct AppSettings: Codable, Equatable {
         move(&walletAccountLinksByBudgetID)
         move(&categoryGroupExpansionByBudgetID)
         move(&defaultSpendingFilterIDByBudgetID)
+        move(&rememberedReportFiltersByBudgetID)
         move(&backgroundPreferencesByBudgetID)
         // Keyed by `<budget ID>|<account ID>`.
         for (key, transactionIDs) in pendingNewTransactionIDsByAccount where key.hasPrefix("\(oldID)|") {

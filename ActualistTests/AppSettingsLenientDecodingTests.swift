@@ -21,6 +21,7 @@ struct AppSettingsLenientDecodingTests {
           "shortcutsEnabled": "yes",
           "showTotalAssigned": true,
           "defaultSpendingFilterIDByBudgetID": ["filter"],
+          "rememberedReportFiltersByBudgetID": {"group-1": {"cashFlow": 7}},
           "serverBudgetList": {"serverURLString": "https://sync.example", "budgets": "not a list"}
         }
         """
@@ -36,6 +37,7 @@ struct AppSettingsLenientDecodingTests {
         #expect(settings.shortcutsEnabled)
         #expect(settings.showTotalAssigned)
         #expect(settings.defaultSpendingFilterIDByBudgetID.isEmpty)
+        #expect(settings.rememberedReportFiltersByBudgetID.isEmpty)
         #expect(settings.serverBudgetList == nil)
         #expect(defaults.data(forKey: AppSettingsStore.corruptBackupKey) == nil)
     }
