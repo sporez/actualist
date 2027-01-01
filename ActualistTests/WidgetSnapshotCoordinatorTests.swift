@@ -11,6 +11,43 @@ struct WidgetSnapshotCoordinatorTests {
         var category = "Food"
         var reads = 0
         var reloads = 0
+        var onRead: (@MainActor () -> Void)?
+    }
+
+    /// How one publication got on between reading its source and the hook before its promotion.
+    @MainActor
+    private final class Staging {
+        enum Outcome { case staged, missedDeadline, endedWithoutStaging }
+
+        private(set) var isStaged = false
+        private var missedDeadline = false
+        private let settled = TestLatch()
+
+        /// The source is read in the last step before staging, which then has one resumption left. So the
+        /// deadline check cannot overtake it, however many other tests are waiting for the main actor.
+        func sourceWasRead() {
+            Task {
+                _ = await settled.wait(timeout: TestWait.defaultTimeout, onTimeout: { self.missedDeadline = true })
+            }
+        }
+
+        func reachedHook() {
+            isStaged = true
+            settled.trip()
+        }
+
+        /// Also returns when the publication ends before its hook.
+        func outcome(of publication: Task<Void, Never>) async -> Outcome {
+            Task {
+                await publication.value
+                settled.trip()
+            }
+            await settled.wait()
+            if isStaged { return .staged }
+            return missedDeadline ? .missedDeadline : .endedWithoutStaging
+        }
+
+        func stopWaiting() { settled.trip() }
     }
 
     private struct Harness {
@@ -42,6 +79,7 @@ struct WidgetSnapshotCoordinatorTests {
             reloadAllTimelines: { counters.reloads += 1 },
             loadSource: { _, _ in
                 counters.reads += 1
+                counters.onRead?()
                 return Self.makeSource(categoryName: counters.category)
             }
         )
@@ -112,20 +150,34 @@ struct WidgetSnapshotCoordinatorTests {
             store.installTestSession(database: try await TestDatabaseFixtures.openedDatabase(at: url),
                                      budgetID: "budget", generation: 1)
         }
-        let staged = TestLatch(), resume = TestLatch(), replacement = TestLatch()
-        defer { resume.trip() }
+        let oldStaging = Staging(), newStaging = Staging()
+        let resume = TestLatch(), superseded = TestLatch()
+        defer {
+            harness.counters.onRead = nil
+            oldStaging.stopWaiting()
+            newStaging.stopWaiting()
+            resume.trip()
+        }
+        let counters = harness.counters
+        counters.onRead = { (counters.reads == 1 ? oldStaging : newStaging).sourceWasRead() }
         let coordinator = harness.coordinator
         coordinator.beforePromotion = {
-            if staged.isOpen {
-                replacement.trip()
+            if oldStaging.isStaged {
+                newStaging.reachedHook()
             } else {
-                staged.trip()
-                await resume.wait()
+                oldStaging.reachedHook()
+                // Stays suspended when it is cancelled, so that it returns late.
+                await withTaskCancellationHandler {
+                    await resume.wait()
+                } onCancel: {
+                    superseded.trip()
+                }
             }
         }
         coordinator.beginFinancialPublication()
         let old = try #require(coordinator.publishTask)
-        try #require(await staged.wait(timeout: TestWait.defaultTimeout))
+        let oldOutcome = await oldStaging.outcome(of: old)
+        try #require(oldOutcome == .staged)
         #expect(harness.store.load()?.budgetName == "Previous")
         harness.counters.category = "New"
         if interruption == .replacement {
@@ -136,8 +188,13 @@ struct WidgetSnapshotCoordinatorTests {
             if interruption == .eraseThenPublish { coordinator.refresh() }
         }
         if interruption != .erase {
-            try #require(await replacement.wait(timeout: TestWait.defaultTimeout))
-            await coordinator.waitForPendingPublication()
+            // Scheduling a publication cancels the one before it.
+            try #require(await superseded.wait(timeout: TestWait.defaultTimeout))
+            let new = try #require(coordinator.publishTask)
+            try #require(new != old)
+            let newOutcome = await newStaging.outcome(of: new)
+            try #require(newOutcome == .staged)
+            await new.value
         }
         resume.trip()
         await old.value
