@@ -2114,6 +2114,26 @@
       "status": "intended",
       "decided": "2026-12-31",
       "reason": "User decision 2026-12-31: one tap should not discard conditions that were never saved."
+    },
+    {
+      "id": "OP-284",
+      "domain": "transaction-queries",
+      "cases": [
+        "TransactionQueryOracleReplayTests/replaysUpdateCase"
+      ],
+      "fixtureCases": [
+        "update-web-condition",
+        "update-web-name",
+        "update-web-and-to-or",
+        "update-here-condition",
+        "update-here-name",
+        "update-here-or-to-and"
+      ],
+      "summary": "An update of a saved filter sends fewer sync messages. The pinned Actual's filter-update always writes the name, the conditions and the join. SavedFilterSQL.updateSavedTransactionFilter writes the name alone for a rename, and the conditions with the join, without the name, for a changed condition or join. The stored row and the transactions it lists are the same. The test compares every message of both sides strictly, and that each cell left out kept its value, and marks only the comparison of the two full lists.",
+      "opened": "2027-01-01",
+      "status": "intended",
+      "decided": "2027-01-01",
+      "reason": "User decision 2027-01-01: write only what an update changes while the saved values and the matches agree. Writing the rest again could undo another device's edit, such as a rename."
     }
   ]
 }

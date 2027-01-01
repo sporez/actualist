@@ -77,6 +77,12 @@ struct TransactionQueryOracleReplayTests {
         "condition-dp-payee-is-null",
         "condition-dp-payee-isnot-live",
         "condition-dp-payee-oneof",
+        "q1-category-is-not",
+        "q1-amount-inflow-isapprox",
+        "q1-amount-inflow-lt",
+        "q1-amount-outflow-is",
+        "q1-amount-outflow-gt",
+        "q1-amount-outflow-lte",
         "q3-date-family-grouping",
         "q3-account-family-grouping",
         "q3-payee-child-selects-family",
@@ -378,6 +384,27 @@ struct TransactionQueryOracleReplayTests {
         "uncategorized-cleared-yes-or-large-in-account",
     ]
 
+    nonisolated private static let writtenCaseIDs = [
+        "written-dates",
+        "written-amounts",
+        "written-accounts",
+        "written-payees",
+        "written-categories",
+        "written-category-groups",
+        "written-notes",
+        "written-reconciled",
+        "written-transfer",
+    ]
+
+    nonisolated private static let updateCaseIDs = [
+        "update-web-condition",
+        "update-web-name",
+        "update-web-and-to-or",
+        "update-here-condition",
+        "update-here-name",
+        "update-here-or-to-and",
+    ]
+
     /// The drafts that came from the filter, in the order the editor lists them.
     private static func index(_ condition: Int, in workflow: TransactionFilterWorkflow) throws -> Int {
         let seeded = workflow.drafts.indices.filter { workflow.drafts[$0].source != nil }
@@ -387,7 +414,7 @@ struct TransactionQueryOracleReplayTests {
     private static var replayedCaseIDs: [String] {
         queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs + openedRangeCaseIDs
             + TransactionQueryTextCases.ids + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
-            + selectionCaseIDs + uncategorizedCaseIDs + [choicesCaseID]
+            + selectionCaseIDs + uncategorizedCaseIDs + writtenCaseIDs + updateCaseIDs + [choicesCaseID]
     }
 
     @Test func fixtureMatchesThePinnedOracle() throws {
@@ -507,6 +534,39 @@ struct TransactionQueryOracleReplayTests {
             edit: try #require(Self.roundTripEdits[caseID]), makeDirectory: Self.makeDirectory
         )
         Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedRoundTrip(entry), actual: actual)
+    }
+
+    @Test(arguments: writtenCaseIDs)
+    func replaysWrittenCase(caseID: String) async throws {
+        let entry = try Self.cases.get().entry(caseID)
+        let actual = try await TransactionQueryOracleReplay.replayWritten(
+            entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
+        )
+        Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedWritten(entry), actual: actual)
+    }
+
+    @Test(arguments: updateCaseIDs)
+    func replaysUpdateCase(caseID: String) async throws {
+        let entry = try Self.cases.get().entry(caseID)
+        let (stored, sent) = try await TransactionQueryOracleReplay.replayUpdate(
+            entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
+        )
+        Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedUpdate(entry), actual: stored)
+
+        // Every message of both, whole and in column order. Here a new name is written alone, and a changed
+        // condition or join as the conditions with their join.
+        let (before, after) = (try TransactionQueryOracleReplay.updatedRow(entry, "from"), try TransactionQueryOracleReplay.updatedRow(entry, "updated"))
+        let isRename = before.field("name") != after.field("name")
+        let (written, leftOut) = isRename ? (["name"], ["conditions", "conditions_op"]) : (["conditions", "conditions_op"], ["name"])
+        let sentByActual = try TransactionQueryOracleReplay.messagesOfActual(entry)
+        #expect(sentByActual == TransactionQueryOracleReplay.messages(writing: ["conditions", "conditions_op", "name"], of: after))
+        #expect(sent == TransactionQueryOracleReplay.messages(writing: written, of: after))
+        #expect(
+            TransactionQueryOracleReplay.messages(writing: leftOut, of: after) == TransactionQueryOracleReplay.messages(writing: leftOut, of: before)
+        )
+        withKnownIssue("OP-284: an update leaves out the cells it does not change, where Actual writes the name, the conditions and the join every time") {
+            #expect(sent == sentByActual)
+        }
     }
 
     /// A quick filter is not among these cases. Actual has none; adding a condition there is what More

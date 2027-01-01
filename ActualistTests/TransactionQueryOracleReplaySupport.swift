@@ -19,7 +19,11 @@ import GRDB
 /// Opened cases compare what a stored filter does when it is opened: whether Actual could build every
 /// condition, and the rows its account page then listed, or that nothing was applied when the page
 /// failed. Round-trip cases read the row Actual stored, save it unchanged, make the case's edit in the
-/// filter editor and save that; the stored conditions and the rows on both sides are compared.
+/// filter editor and save that; the stored conditions and the rows on both sides are compared. Written
+/// cases open the row Actual stored and enter each of the case's conditions in the filter editor; what
+/// is stored and the rows are compared with what Actual read back. Update cases make the change Actual's
+/// `filter-update` made and compare the row, the rows it lists and every message of both, then open the row
+/// Actual left.
 ///
 /// Not compared: Actual's compiled AQL filters (no Actualist counterpart), the refusal text, the order
 /// of written cells and the clock, and the `tombstone` cell Actualist also writes on create (the stored
@@ -186,8 +190,7 @@ enum TransactionQueryOracleReplay {
         if let selection = selection(try await storedFilter(in: session.database)) {
             opened = .object(try await rows(of: selection.query, in: session.database))
         }
-        let readings = try JSONDecoder().decode([RuleJSONValue].self, from: Data(rawConditions(stored).utf8))
-            .map(SavedFilterConditionReading.init)
+        let readings = try jsonConditions(stored).map(SavedFilterConditionReading.init)
         let conditions = readings.compactMap { reading -> SavedFilterCondition? in
             if case .supported(let condition) = reading { condition } else { nil }
         }
@@ -246,19 +249,179 @@ enum TransactionQueryOracleReplay {
         try edit(workflow)
         _ = try await save(workflow, over: filter, in: session.database)
         let reopened = try requireSelection(await storedFilter(in: session.database))
-        let written = try session.queue.readSync { db -> (OracleValue, OracleValue) in
-            let row = try Row.fetchOne(db, sql: "SELECT conditions, conditions_op FROM transaction_filters")
-            let raw: String = row?["conditions"] ?? "null"
-            return (try OracleValue(json: JSONSerialization.jsonObject(with: Data(raw.utf8))),
-                    row.map { OracleValue.databaseValue($0["conditions_op"]) } ?? .null)
-        }
+        let written = try storedRow(in: session.queue)
         return .object([
             "opened": .object(opened),
             "unchangedSaveWrites": flag(unchanged),
-            "storedConditions": written.0,
-            "storedJoin": written.1,
+            "storedConditions": written.field("conditions") ?? .null,
+            "storedJoin": written.field("conditionsOp") ?? .null,
             "savedAndReopened": .object(try await rows(of: reopened.query, in: session.database)),
         ])
+    }
+
+    // MARK: - Conditions written here
+
+    static func expectedWritten(_ entry: [String: Any]) throws -> OracleValue {
+        let writes = try OracleJSON.objects(entry["writes"], "writes").map {
+            (try OracleJSON.string($0, "id"), try expectedStored($0))
+        }
+        return .object([
+            "opened": try expectedStored(OracleJSON.object(entry["from"], "from")),
+            "writes": .object(Dictionary(uniqueKeysWithValues: writes)),
+        ])
+    }
+
+    /// Enters the conditions of every write in an editor that opened the stored filter.
+    static func replayWritten(
+        _ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL
+    ) async throws -> OracleValue {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let row = try OracleJSON.object(OracleJSON.object(entry["from"], "from")["row"], "row")
+        let session = try await open(world: world, filters: [row], directory: makeDirectory())
+        let filter = try await storedFilter(in: session.database)
+        let selection = try requireSelection(filter)
+        let opened = try await stored(in: session)
+        var writes: [String: OracleValue] = [:]
+        for write in try OracleJSON.objects(entry["writes"], "writes") {
+            let workflow = TransactionFilterWorkflow(selection.draft)
+            try workflow.enter(jsonConditions(write["conditions"]))
+            _ = try await save(workflow, over: filter, in: session.database)
+            writes[try OracleJSON.string(write, "id")] = try await stored(in: session)
+        }
+        return .object(["opened": opened, "writes": .object(writes)])
+    }
+
+    /// The conditions and join a filter stores, and the rows it lists.
+    private static func expectedStored(_ stored: [String: Any]) throws -> OracleValue {
+        .object([
+            "conditions": try OracleValue(json: stored["conditions"] ?? NSNull()),
+            "join": try OracleValue(json: stored["conditionsOp"] ?? NSNull()),
+            "rows": try expectedQuery(stored),
+        ])
+    }
+
+    /// The one stored filter, read from its table and opened again.
+    private static func stored(in session: Session) async throws -> OracleValue {
+        let row = try storedRow(in: session.queue)
+        let selection = try requireSelection(await storedFilter(in: session.database))
+        return .object([
+            "conditions": row.field("conditions") ?? .null,
+            "join": row.field("conditionsOp") ?? .null,
+            "rows": .object(try await rows(of: selection.query, in: session.database)),
+        ])
+    }
+
+    // MARK: - Filters updated on both sides
+
+    /// What an update left, here and after opening the row Actual's own update left. Its messages apart.
+    static func expectedUpdate(_ entry: [String: Any]) throws -> OracleValue {
+        let from = try OracleJSON.object(entry["from"], "from")
+        let updated = try OracleJSON.object(entry["updated"], "updated")
+        return .object([
+            "createdHere": try isCreatedHere(entry) ? cells(of: updatedRow(entry, "from")) : .null,
+            "opened": try expectedStored(from),
+            "row": try cells(of: updatedRow(entry, "updated")),
+            "updatedHere": try expectedStored(OracleJSON.object(entry["stored"], "stored")),
+            "updatedByActual": try expectedStored(updated),
+        ])
+    }
+
+    static func replayUpdate(
+        _ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL
+    ) async throws -> (stored: OracleValue, messages: [OracleValue]) {
+        let from = try OracleJSON.object(OracleJSON.object(entry["from"], "from")["row"], "row")
+        let updated = try OracleJSON.object(OracleJSON.object(entry["updated"], "updated")["row"], "row")
+        let change = try OracleJSON.object(entry["to"], "to")
+        let (oldName, newName) = (try OracleJSON.string(from, "name"), try OracleJSON.string(change, "name"))
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let created: OracleValue = if try isCreatedHere(entry) {
+            try await createdHere(from, makeDirectory: makeDirectory)
+        } else {
+            .null
+        }
+
+        let session = try await open(world: world, filters: [from], directory: makeDirectory())
+        let filter = try await storedFilter(in: session.database)
+        let opened = try await stored(in: session)
+        let sentBefore = Set(try await session.database.pendingLocalSyncMessages().map(\.message.timestamp))
+        if newName == oldName {
+            let workflow = TransactionFilterWorkflow(try requireSelection(filter).draft)
+            try workflow.enter(jsonConditions(change["conditions"]))
+            workflow.conditionsJoin = try join(change)
+            _ = try await save(workflow, over: filter, in: session.database)
+        } else {
+            var builder = LocalFirstSyncMessageBuilder()
+            _ = try await SavedFilterSQL.updateSavedTransactionFilter(
+                SavedTransactionFilterUpdate(filterID: filter.id, name: newName, conditions: nil, join: nil),
+                builder: &builder, in: session.database
+            )
+        }
+        let sent = try await messages(in: session.database, notIn: sentBefore)
+        let row = try storedRow(in: session.queue)
+        let updatedHere = try await stored(in: session)
+        try replaceFilters(with: updated, in: session.queue)
+        let result = OracleValue.object([
+            "createdHere": created,
+            "opened": opened,
+            "row": cells(of: row),
+            "updatedHere": updatedHere,
+            "updatedByActual": try await stored(in: session),
+        ])
+        return (result, sent.sorted { $0.canonical < $1.canonical })
+    }
+
+    /// Every message Actual's update wrote, by column.
+    static func messagesOfActual(_ entry: [String: Any]) throws -> [OracleValue] {
+        try expectedMessages(entry["messages"]).sorted { $0.canonical < $1.canonical }
+    }
+
+    /// The messages that write these columns of a filter's row, with the values it holds.
+    static func messages(writing columns: [String], of row: OracleValue) -> [OracleValue] {
+        columns.map { column in
+            .object([
+                "dataset": .string("transaction_filters"),
+                "row": row.field("id") ?? .null,
+                "column": .string(column),
+                "value": row.field(column == "conditions_op" ? "conditionsOp" : column) ?? .null,
+            ])
+        }
+    }
+
+    /// The filter's row before or after Actual's update.
+    static func updatedRow(_ entry: [String: Any], _ side: String) throws -> OracleValue {
+        try OracleValue(json: OracleJSON.object(OracleJSON.object(entry[side], side)["row"], "row"))
+    }
+
+    private static func isCreatedHere(_ entry: [String: Any]) throws -> Bool {
+        try OracleJSON.string(entry, "startedBy") == "here"
+    }
+
+    /// The row Actualist stores for a filter made from nothing in the editor.
+    private static func createdHere(_ row: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
+        let workflow = TransactionFilterWorkflow()
+        try workflow.enter(jsonConditions(row["conditions"]))
+        guard let conditions = workflow.validatedConditions() else {
+            throw OracleReplayError.malformedFixture("the editor refused the conditions")
+        }
+        let created = try await createFilter(
+            name: OracleJSON.string(row, "name"), conditions: conditions, join: join(row), seeded: [], makeDirectory: makeDirectory
+        )
+        guard case .array(let rows)? = created.field("rows"), rows.count == 1 else { return created }
+        return cells(of: rows[0])
+    }
+
+    private static func join(_ filter: [String: Any]) throws -> TransactionQueryJoin {
+        guard let join = TransactionQueryJoin(rawValue: try OracleJSON.string(filter, "conditionsOp")) else {
+            throw OracleReplayError.malformedFixture("unknown join")
+        }
+        return join
+    }
+
+    /// A filter's row without its ID.
+    private static func cells(of row: OracleValue) -> OracleValue {
+        .object(Dictionary(uniqueKeysWithValues: ["name", "conditions", "conditionsOp", "tombstone"].map { ($0, row.field($0) ?? .null) }))
     }
 
     /// Nil for a filter that cannot be applied.
@@ -481,7 +644,15 @@ enum TransactionQueryOracleReplay {
                 "tombstone": OracleValue(json: row["tombstone"] ?? NSNull()),
             ])
         }
-        let messages = try OracleJSON.objects(filter["messages"], "messages").map { message -> OracleValue in
+        return .object([
+            "outcome": .string(try OracleJSON.string(filter, "outcome")),
+            "rows": OracleValue.array(rows).sortedByID,
+            "messages": sortedByColumn(try expectedMessages(filter["messages"])),
+        ])
+    }
+
+    private static func expectedMessages(_ messages: Any?) throws -> [OracleValue] {
+        try OracleJSON.objects(messages, "messages").map { message in
             .object([
                 "dataset": .string(try OracleJSON.string(message, "dataset")),
                 "row": .string(try OracleJSON.string(message, "row")),
@@ -489,11 +660,45 @@ enum TransactionQueryOracleReplay {
                 "value": try messageValue(column: OracleJSON.string(message, "column"), text: OracleJSON.string(message, "value")),
             ])
         }
-        return .object([
-            "outcome": .string(try OracleJSON.string(filter, "outcome")),
-            "rows": OracleValue.array(rows).sortedByID,
-            "messages": sortedByColumn(messages),
-        ])
+    }
+
+    /// The messages a write queued since `earlier`.
+    private static func messages(in database: BudgetDatabase, notIn earlier: Set<String>) async throws -> [OracleValue] {
+        try await database.pendingLocalSyncMessages()
+            .map(\.message)
+            .filter { !earlier.contains($0.timestamp) }
+            .map { message -> OracleValue in
+                let text = message.serializedValue.hasPrefix("S:") ? String(message.serializedValue.dropFirst(2)) : message.serializedValue
+                return .object([
+                    "dataset": .string(message.dataset),
+                    "row": .string(message.row),
+                    "column": .string(message.column),
+                    "value": try messageValue(column: message.column, text: text),
+                ])
+            }
+    }
+
+    private static func storedRows(in queue: DatabaseQueue) throws -> [OracleValue] {
+        try queue.readSync { db in
+            try Row.fetchAll(db, sql: "SELECT id, name, conditions, conditions_op, tombstone FROM transaction_filters")
+                .map { row -> OracleValue in
+                    let raw: String? = row["conditions"]
+                    let parsed = try raw.map { try OracleValue(json: JSONSerialization.jsonObject(with: Data($0.utf8))) } ?? .null
+                    return .object([
+                        "id": OracleValue.databaseValue(row["id"]),
+                        "name": OracleValue.databaseValue(row["name"]),
+                        "conditions": parsed,
+                        "conditionsOp": OracleValue.databaseValue(row["conditions_op"]),
+                        "tombstone": OracleValue.databaseValue(row["tombstone"]),
+                    ])
+                }
+        }
+    }
+
+    private static func storedRow(in queue: DatabaseQueue) throws -> OracleValue {
+        let rows = try storedRows(in: queue)
+        guard rows.count == 1 else { throw OracleReplayError.malformedFixture("expected one stored filter") }
+        return rows[0]
     }
 
     private static func createFilter(
@@ -526,36 +731,11 @@ enum TransactionQueryOracleReplay {
             }
         }
 
-        let rows = try session.queue.readSync { db in
-            try Row.fetchAll(db, sql: "SELECT id, name, conditions, conditions_op, tombstone FROM transaction_filters")
-                .map { row -> OracleValue in
-                    let raw: String? = row["conditions"]
-                    let parsed = try raw.map { try OracleValue(json: JSONSerialization.jsonObject(with: Data($0.utf8))) } ?? .null
-                    return .object([
-                        "id": OracleValue.databaseValue(row["id"]),
-                        "name": OracleValue.databaseValue(row["name"]),
-                        "conditions": parsed,
-                        "conditionsOp": OracleValue.databaseValue(row["conditions_op"]),
-                        "tombstone": OracleValue.databaseValue(row["tombstone"]),
-                    ])
-                }
-        }
-        let messages = try await session.database.pendingLocalSyncMessages()
-            .map(\.message)
-            .filter { !before.contains($0.timestamp) && $0.column != "tombstone" }
-            .map { message -> OracleValue in
-                let text = message.serializedValue.hasPrefix("S:") ? String(message.serializedValue.dropFirst(2)) : message.serializedValue
-                return .object([
-                    "dataset": .string(message.dataset),
-                    "row": .string(message.row),
-                    "column": .string(message.column),
-                    "value": try messageValue(column: message.column, text: text),
-                ])
-            }
+        let written = try await messages(in: session.database, notIn: before).filter { $0.field("column") != .string("tombstone") }
         return .object([
             "outcome": .string(outcome),
-            "rows": OracleValue.array(rows).sortedByID,
-            "messages": sortedByColumn(messages),
+            "rows": OracleValue.array(try storedRows(in: session.queue)).sortedByID,
+            "messages": sortedByColumn(written),
         ])
     }
 
@@ -680,6 +860,10 @@ enum TransactionQueryOracleReplay {
         return String(decoding: data, as: UTF8.self)
     }
 
+    private static func jsonConditions(_ conditions: Any?) throws -> [RuleJSONValue] {
+        try JSONDecoder().decode([RuleJSONValue].self, from: Data(rawConditions(OracleJSON.objects(conditions, "conditions")).utf8))
+    }
+
     // MARK: - Seeding
 
     private static func open(world: [String: Any], filters: [[String: Any]], directory: URL) async throws -> Session {
@@ -701,13 +885,22 @@ enum TransactionQueryOracleReplay {
                     try insert(row, into: table, db: db)
                 }
             }
-            for filter in filters {
-                var row = filter
-                row["conditions"] = try rawConditions(OracleJSON.objects(filter["conditions"], "conditions"))
-                row["conditions_op"] = row.removeValue(forKey: "conditionsOp")
-                try insert(row, into: "transaction_filters", db: db)
-            }
+            for filter in filters { try insertFilter(filter, db: db) }
         }
+    }
+
+    private static func replaceFilters(with filter: [String: Any], in queue: DatabaseQueue) throws {
+        try queue.write { db in
+            try db.execute(sql: "DELETE FROM transaction_filters")
+            try insertFilter(filter, db: db)
+        }
+    }
+
+    private static func insertFilter(_ filter: [String: Any], db: Database) throws {
+        var row = filter
+        row["conditions"] = try rawConditions(OracleJSON.objects(filter["conditions"], "conditions"))
+        row["conditions_op"] = row.removeValue(forKey: "conditionsOp")
+        try insert(row, into: "transaction_filters", db: db)
     }
 
     private static func insert(_ row: [String: Any], into table: String, db: Database) throws {

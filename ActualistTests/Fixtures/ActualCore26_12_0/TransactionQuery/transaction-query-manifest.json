@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-query-parity/generate.mjs",
-    "sha256": "bcafefb803815cfa936a3fad6b796fc2c0c161cac08bc74440ffe340d12dbb7b"
+    "sha256": "7afc14fa76d0f5d38fb7917f06dee2a16d503255913226c2212ea902dc152d80"
   },
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "4d3d9ceab1dfc0cd7f65fe13c448ac0e8e76c150fc56ee13544211f22ce0118f"
+      "sha256": "2dc490194e8103cad4d306688bd4e9a29bce03d27899f3a6233cb4a0f06609a8"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
-      "sha256": "b075c69c63085fc6d40acabbd2a6465c5c1a6740d08142fc18621f1b246726e0"
+      "sha256": "b0037482f79cc651643e0f62012a3af42a2dd79ab5c31abd06700c1c48703a89"
     },
     {
       "path": "scripts/transaction-query-parity/page-runner.template",
@@ -42,7 +42,7 @@
   "seed": null,
   "timeZone": "UTC",
   "familyCounts": {
-    "condition": 62,
+    "condition": 68,
     "family": 7,
     "filter": 8,
     "splitmodes": 5,
@@ -54,11 +54,13 @@
     "opened": 112,
     "roundtrip": 15,
     "selection": 4,
-    "uncategorized": 8
+    "uncategorized": 8,
+    "written": 9,
+    "update": 6
   },
-  "caseCount": 525,
+  "caseCount": 546,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
-  "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
+  "execution": "Actual filter handlers (filter-create, filter-update, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
   "scope": "synthetic local data only; no server round trip",
   "normalization": [
     "filter ids minted by uuid v4 are mocked with a counter reset per case and renamed uuid-<n> by first appearance within a case",
@@ -199,8 +201,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "767e9248b4accaa277d710b0c4fbf406e01278cc07632c61533fe6e3924ed3e2",
-      "caseCount": 525,
+      "sha256": "58bf3e2602170b34b21f7a6b525ce7d69187b824652b53d982c5696615003366",
+      "caseCount": 546,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -264,6 +266,12 @@
         "condition-dp-payee-is-null",
         "condition-dp-payee-isnot-live",
         "condition-dp-payee-oneof",
+        "q1-category-is-not",
+        "q1-amount-inflow-isapprox",
+        "q1-amount-inflow-lt",
+        "q1-amount-outflow-is",
+        "q1-amount-outflow-gt",
+        "q1-amount-outflow-lte",
         "q3-date-family-grouping",
         "q3-account-family-grouping",
         "q3-payee-child-selects-family",
@@ -726,7 +734,22 @@
         "uncategorized-shop-and-cleared-no-everywhere",
         "uncategorized-shop-and-cleared-no-in-account",
         "uncategorized-cleared-yes-or-large-everywhere",
-        "uncategorized-cleared-yes-or-large-in-account"
+        "uncategorized-cleared-yes-or-large-in-account",
+        "written-dates",
+        "written-amounts",
+        "written-accounts",
+        "written-payees",
+        "written-categories",
+        "written-category-groups",
+        "written-notes",
+        "written-reconciled",
+        "written-transfer",
+        "update-web-condition",
+        "update-web-name",
+        "update-web-and-to-or",
+        "update-here-condition",
+        "update-here-name",
+        "update-here-or-to-and"
       ]
     },
     {

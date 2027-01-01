@@ -39,6 +39,84 @@ extension TransactionFilterWorkflow {
     func validatedQueries() -> [TransactionQueryCondition]? { validatedConditions()?.map(\.query) }
 }
 
+/// Enters conditions with the filter editor's own controls.
+extension TransactionFilterWorkflow {
+    private static let dateOperations: [String: TransactionFilterDateDraft.Operation] = [
+        "is": .isOn, "isapprox": .isApproximately, "gt": .isAfter, "gte": .isOnOrAfter, "lt": .isBefore, "lte": .isOnOrBefore,
+    ]
+    private static let amountOperations: [String: TransactionFilterAmountDraft.Operation] = [
+        "is": .isEqual, "isapprox": .isApproximately, "gt": .isGreater, "gte": .isGreaterOrEqual, "lt": .isLess, "lte": .isLessOrEqual,
+    ]
+
+    /// Makes these the editor's conditions. One it opened with stays as it is. Any other is set on the
+    /// field's row, over the condition that row opened with or on the empty one.
+    func enter(_ conditions: [RuleJSONValue]) throws {
+        for condition in conditions where !drafts.contains(where: { $0.source?.stored == condition }) {
+            guard case .object(let object) = condition, case .string(let name)? = object["field"],
+                  case .string(let operation)? = object["op"], let value = object["value"],
+                  let index = drafts.firstIndex(where: { draft in
+                      draft.field.rawValue == name && !conditions.contains { $0 == draft.source?.stored }
+                  }) else { throw Self.unplanned(condition) }
+            var options: [String: RuleJSONValue] = [:]
+            if case .object(let values)? = object["options"] { options = values }
+            var draft = drafts[index]
+            guard Self.set(operation, value, options: options, in: &draft) else { throw Self.unplanned(condition) }
+            drafts[index] = draft
+        }
+    }
+
+    private static func unplanned(_ condition: RuleJSONValue) -> OracleReplayError {
+        .malformedFixture("the editor has no control for \(condition)")
+    }
+
+    /// False for a condition these controls cannot make.
+    private static func set(
+        _ operation: String, _ value: RuleJSONValue, options: [String: RuleJSONValue], in draft: inout TransactionFilterConditionDraft
+    ) -> Bool {
+        switch (draft.field, value) {
+        case (.date, .string(let text)):
+            draft.date.isIncluded = true
+            if let period = TransactionQueryPeriod(rawValue: text), let year = Int(text.prefix(4)) {
+                draft.date.operation = period.isMonth ? .isInMonth : .isInYear
+                draft.date.year = year
+                if period.isMonth, let month = Int(text.suffix(2)) { draft.date.month = month }
+                return operation == "is"
+            }
+            guard let choice = dateOperations[operation], let day = TransactionQueryDay(rawValue: text),
+                  let date = TransactionFilterDateDraft.date(from: day) else { return false }
+            draft.date.operation = choice
+            draft.date.date = date
+        case (.amount, .number(let amount)):
+            guard let choice = amountOperations[operation], let minorUnits = Int(exactly: amount) else { return false }
+            draft.amount.isIncluded = true
+            draft.amount.choose(options["inflow"] != nil ? .inflow : options["outflow"] != nil ? .outflow : .signed)
+            draft.amount.operation = choice
+            draft.amount.text = BudgetMoneyInputFormat.editText(minorUnits: minorUnits, currency: .usd)
+        case (.notes, .string(let text)):
+            guard let choice = TransactionQueryNotesOperation(rawValue: operation) else { return false }
+            draft.notes = TransactionFilterNotesDraft(operation: choice, text: text)
+        case (.cleared, .bool(let isSet)), (.reconciled, .bool(let isSet)), (.transfer, .bool(let isSet)):
+            draft.flag = isSet
+            return operation == "is"
+        case (.account, _), (.payee, _), (.category, _), (.categoryGroup, _):
+            guard let choice = TransactionFilterIdentifierDraft.Operation(rawValue: operation) else { return false }
+            draft.identifier.operation = choice
+            for id in draft.identifier.selectedIDs { draft.identifier.toggle(id) }
+            switch value {
+            case .string(let text) where choice.nameOperation != nil: draft.identifier.text = text
+            case .string(let id): draft.identifier.toggle(id)
+            case .array(let ids):
+                for case .string(let id) in ids { draft.identifier.toggle(id) }
+            case .null: if !choice.isAccountBudget { draft.identifier.setIncludesNull(true) }
+            default: return false
+            }
+        default:
+            return false
+        }
+        return true
+    }
+}
+
 /// Accepted changes, without the question `TransactionFilterReplacement` may ask first.
 extension AccountTransactionsViewModel {
     var activeSavedFilterID: String? { filterSelection.savedFilterID }

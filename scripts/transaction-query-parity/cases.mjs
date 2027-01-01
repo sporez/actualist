@@ -442,6 +442,14 @@ const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
 
+// Days around one day, in two months and two years.
+const DATES_WORLD = {
+  ...EMPTY_WORLD,
+  accounts: [{ id: 'acct-dates', name: 'Checking', offbudget: false }],
+  transactions: ['2025-09-20', '2026-09-19', '2026-09-20', '2026-09-21', '2026-09-23', '2026-10-05'].map((day, index) =>
+    row(`t-day-${day}`, { account: 'acct-dates', date: Number(day.replaceAll('-', '')), notes: day, sortOrder: 600 - index * 100 })),
+};
+
 // The split-mode worlds use the synthetic rows of ActualistTests/TransactionSplitQueryTests.
 function splitModeWorld(transactions) {
   return {
@@ -467,6 +475,7 @@ export const WORLDS = {
   groups: GROUPS_WORLD,
   'deleted-account': DELETED_ACCOUNT_WORLD,
   'account-text': ACCOUNT_TEXT_WORLD,
+  dates: DATES_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -588,6 +597,12 @@ function conditionCases() {
     conditionCase('condition-dp-payee-is-null', 'payee is null beside a deleted payee', idCondition('payee', 'is', null), null, 'deleted-payee'),
     conditionCase('condition-dp-payee-isnot-live', 'payee isNot a live payee beside a deleted payee', idCondition('payee', 'isNot', 'payee-dp-live'), null, 'deleted-payee'),
     conditionCase('condition-dp-payee-oneof', 'payee oneOf a deleted and a live payee', idCondition('payee', 'oneOf', ['payee-dp-deleted', 'payee-dp-live']), null, 'deleted-payee'),
+    conditionCase('q1-category-is-not', 'category isNot an id keeps rows with no category', idCondition('category', 'isNot', 'category-target')),
+    conditionCase('q1-amount-inflow-isapprox', 'inflow amount isapprox allows 7.5 percent', amountCondition('isapprox', 480, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-inflow-lt', 'inflow amount lt drops zero and outflows', amountCondition('lt', 500, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-is', 'outflow amount is compares magnitudes', amountCondition('is', 500, { outflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-gt', 'outflow amount gt compares magnitudes', amountCondition('gt', 500, { outflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-lte', 'outflow amount lte drops zero and inflows', amountCondition('lte', 500, { outflow: true }), null, 'amount-range'),
   ];
 }
 
@@ -1060,6 +1075,106 @@ function roundTripCases() {
   ];
 }
 
+// ---------------------------------------------------------------- conditions written here
+
+// `from` is stored by Actual's own filter-create and opened in Actualist's filter editor. Each write is what
+// Actualist has to store once the editor holds those conditions instead; Actual reads it back and answers
+// with rows. A condition `from` already holds stays untouched, any other is entered in the editor.
+function writtenCase(id, world, from, writes) {
+  return {
+    id: `written-${id}`, gate: 'Q4', family: 'written', source: 'named',
+    description: `conditions entered in Actualist's editor and read back: ${id.replaceAll('-', ' ')}`,
+    seed: null, oracleOnly: null, world, kind: 'written', from: { conditions: from, conditionsOp: 'and' },
+    writes: Object.entries(writes).map(([writeID, conditions]) => ({ id: writeID, conditions: [conditions].flat() })),
+  };
+}
+
+// An ID field's operators, each with a value of its own. Actualist stores a list in ID order.
+function idWrites(field, values) {
+  return Object.fromEntries(Object.entries(values).map(([name, value]) => {
+    const op = name.replace('-nothing', '');
+    return [name, idCondition(field, op, value)];
+  }));
+}
+
+function writtenCases() {
+  const amounts = (prefix, values, options) => Object.fromEntries(
+    Object.entries(values).map(([op, value]) => [`${prefix}-${op}`, amountCondition(op, value, options)]));
+  const day = '2026-09-20';
+  const cleared = flag('cleared', true);
+  const transferPayee = idCondition('payee', 'is', 'payee-groups-transfer');
+  return [
+    writtenCase('dates', 'dates', [dateCondition('isbetween', { num1: '2026-09-21', num2: '2026-09-30' })], {
+      ...Object.fromEntries(['is', 'isapprox', 'gt', 'gte', 'lt', 'lte'].map(op => [op, dateCondition(op, day)])),
+      month: dateCondition('is', '2026-09', { month: true }),
+      year: dateCondition('is', '2026', { year: true }),
+    }),
+    writtenCase('amounts', 'amount-range', [amountRangeCondition(-10, 10)], {
+      ...amounts('any', { is: -500, isapprox: -480, gt: -1, gte: -1, lt: -500, lte: -1 }),
+      ...amounts('inflow', { is: 500, isapprox: 480, gt: 500, gte: 1, lt: 500, lte: 500 }, { inflow: true }),
+      ...amounts('outflow', { is: 500, isapprox: 480, gt: 500, gte: 1, lt: 500, lte: 500 }, { outflow: true }),
+    }),
+    writtenCase('accounts', 'query', [idCondition('account', 'is', 'acct-family')], idWrites('account', {
+      isNot: 'acct-on-1', oneOf: ['acct-off', 'acct-on-1'], notOneOf: ['acct-on-1', 'acct-on-2'],
+      contains: 'primary', doesNotContain: 'primary', matches: '^Secondary', onBudget: null,
+    })),
+    writtenCase('payees', 'query', [idCondition('payee', 'contains', 'exact')], idWrites('payee', {
+      is: 'payee-target', isNot: 'payee-exact', oneOf: ['payee-after', 'payee-target'], notOneOf: ['payee-after', 'payee-exact'],
+      doesNotContain: 'shop', matches: '^Mapped', 'is-nothing': null, 'isNot-nothing': null,
+    })),
+    writtenCase('categories', 'query', [idCondition('category', 'is', 'category-before')], idWrites('category', {
+      is: 'category-target', isNot: 'category-target', oneOf: ['category-after', 'category-target'],
+      notOneOf: ['category-after', 'category-exact'], contains: 'mapped', doesNotContain: 'sibling', matches: '^Exact',
+      'is-nothing': null, 'isNot-nothing': null,
+    })),
+    writtenCase('category-groups', 'groups', [idCondition('category_group', 'is', 'group-hidden')], idWrites('category_group', {
+      isNot: 'group-expense', oneOf: ['group-hidden', 'group-income'], notOneOf: ['group-expense', 'group-income'],
+      contains: 'cafe', doesNotContain: 'things', matches: '^Inc', 'is-nothing': null, 'isNot-nothing': null,
+    })),
+    writtenCase('notes', 'notes', [notesCondition('contains', 'tea')], {
+      is: notesCondition('is', 'coffee'), isNot: notesCondition('isNot', 'coffee'),
+      doesNotContain: notesCondition('doesNotContain', 'coffee'), matches: notesCondition('matches', '^iced'),
+      hasTags: notesCondition('hasTags', '#lunch #work'),
+    }),
+    writtenCase('reconciled', 'clearance', [cleared], {
+      yes: [cleared, flag('reconciled', true)], no: [cleared, flag('reconciled', false)],
+    }),
+    writtenCase('transfer', 'groups', [transferPayee], { no: [transferPayee, flag('transfer', false)] }),
+  ];
+}
+
+// ---------------------------------------------------------------- filters updated on both sides
+
+// `from` is a stored filter, created by Actual (`web`) or in the form Actualist stores one (`here`).
+// Actual's own filter-update turns it into `to`. The replay makes the same change here, and opens what
+// Actual left.
+function updateCase(id, startedBy, world, from, change) {
+  return {
+    id: `update-${startedBy}-${id}`, gate: 'Q4', family: 'update', source: 'named',
+    description: `a filter created ${startedBy === 'web' ? 'by Actual' : 'here'} and updated in both: ${id.replaceAll('-', ' ')}`,
+    seed: null, oracleOnly: null, world, kind: 'update', startedBy, from, to: { ...from, ...change },
+  };
+}
+
+function updateCases() {
+  const keptDetail = idCondition('account', 'onBudget', 'abc');
+  const savings = idCondition('account', 'is', 'acct-on-2');
+  const exactShop = idCondition('payee', 'is', 'payee-exact');
+  const beforeCategory = idCondition('category', 'is', 'category-before');
+  const filter = (name, conditions, conditionsOp = 'and') => ({ name, conditions, conditionsOp });
+  return [
+    updateCase('condition', 'web', 'query', filter('Exact', [keptDetail, exactShop]),
+      { conditions: [keptDetail, idCondition('payee', 'isNot', 'payee-exact')] }),
+    updateCase('name', 'web', 'clearance', filter('Locked', [keptDetail, flag('reconciled', true)]), { name: 'Reconciled rows' }),
+    updateCase('and-to-or', 'web', 'query', filter('Savings lately', [dateCondition('gte', '2026-09-20'), savings]), { conditionsOp: 'or' }),
+    updateCase('condition', 'here', 'query', filter('Before', [savings, beforeCategory]),
+      { conditions: [savings, idCondition('category', 'isNot', 'category-before')] }),
+    updateCase('name', 'here', 'query', filter('Sibling', [idCondition('account', 'is', 'acct-on-1'), notesCondition('contains', 'context')]),
+      { name: 'Sibling rows' }),
+    updateCase('or-to-and', 'here', 'query', filter('Savings or shop', [savings, exactShop], 'or'), { conditionsOp: 'and' }),
+  ];
+}
+
 // ---------------------------------------------------------------- picking and deleting filters
 
 // Drives the page. `lists` holds every condition list a step can leave it with; the page's compile
@@ -1112,12 +1227,13 @@ function uncategorizedCases() {
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'groups', 'values', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'groups', 'values', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized', 'written', 'update'];
 
 export function buildPlan() {
   const cases = [
     ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
     ...clearanceCases(), ...groupCases(), ...valueCases(), ...textCases(), ...nameTextCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
+    ...writtenCases(), ...updateCases(),
   ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }
@@ -1198,6 +1314,27 @@ export function expectationFailures(record, planCase) {
       if (record[side].compiled.errors.length > 0) failures.push(`${side}: compile errors: ${JSON.stringify(record[side].compiled.errors)}`);
       if (canonicalJSON(record[side].conditions) !== canonicalJSON(planCase[side].conditions)) failures.push(`${side}: conditions differ from the plan`);
     }
+  }
+  // What Actual reads back is what the plan says was stored, and it builds every condition.
+  const readBack = (place, stored, conditions) => {
+    if (stored.compiled.errors.length > 0) failures.push(`${place}: compile errors: ${JSON.stringify(stored.compiled.errors)}`);
+    if (canonicalJSON(stored.conditions) !== canonicalJSON(conditions)) failures.push(`${place}: conditions differ from the plan`);
+  };
+  if (planCase.kind === 'written') {
+    readBack('from', record.from, planCase.from.conditions);
+    if (JSON.stringify(record.writes.map(write => write.id)) !== JSON.stringify(planCase.writes.map(write => write.id))) failures.push('not every write was recorded');
+    record.writes.forEach((write, index) => {
+      readBack(write.id, write, planCase.writes[index].conditions);
+      if (sorted(write.physical.ids) === sorted(record.from.physical.ids)) failures.push(`${write.id}: lists the same rows as before the edit`);
+    });
+  }
+  if (planCase.kind === 'update') {
+    readBack('from', record.from, planCase.from.conditions);
+    readBack('updated', record.updated, planCase.to.conditions);
+    readBack('stored', record.stored, planCase.to.conditions);
+    const renamed = planCase.from.name !== planCase.to.name;
+    if (record.updated.row.name !== planCase.to.name || record.updated.row.conditionsOp !== planCase.to.conditionsOp) failures.push('filter-update did not store the change');
+    if ((sorted(record.updated.physical.ids) === sorted(record.from.physical.ids)) !== renamed) failures.push('only a rename may list the same rows as before');
   }
   if (planCase.kind === 'selection') {
     if (record.steps.length !== planCase.steps.length) failures.push('not every step was recorded');

@@ -295,6 +295,14 @@ function sortedKeys(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, sortedKeys(value[key])]));
 }
 
+// A filter in the form Actualist stores one.
+function storeAsWrittenHere(id, { name, conditions, conditionsOp }) {
+  db.runQuery(
+    'INSERT INTO transaction_filters (id, name, conditions, conditions_op, tombstone) VALUES (?, ?, ?, ?, 0)',
+    [id, name, JSON.stringify(sortedKeys(conditions)), conditionsOp],
+  );
+}
+
 async function readStoredFilter(id) {
   const stored = (await listFilters()).find(item => item.id === id);
   const compiled = await compileAsThePage(stored.conditions);
@@ -391,14 +399,32 @@ async function runCase(planCase) {
     });
   } else if (planCase.kind === 'roundtrip') {
     const created = await createFilter([], { name: 'From the web', ...planCase.from });
-    db.runQuery(
-      'INSERT INTO transaction_filters (id, name, conditions, conditions_op, tombstone) VALUES (?, ?, ?, ?, 0)',
-      ['written-here', 'Written here', JSON.stringify(sortedKeys(planCase.stored.conditions)), planCase.stored.conditionsOp],
-    );
+    storeAsWrittenHere('written-here', { name: 'Written here', ...planCase.stored });
     Object.assign(record, {
       from: { row: created.row, ...(await readStoredFilter(created.id)) },
       stored: await readStoredFilter('written-here'),
     });
+  } else if (planCase.kind === 'written') {
+    const created = await createFilter([], { name: 'From the web', ...planCase.from });
+    const writes = [];
+    for (const { id, conditions } of planCase.writes) {
+      storeAsWrittenHere(id, { name: id, conditions, conditionsOp: planCase.from.conditionsOp });
+      writes.push({ id, ...(await readStoredFilter(id)) });
+    }
+    Object.assign(record, { from: { row: created.row, ...(await readStoredFilter(created.id)) }, writes });
+  } else if (planCase.kind === 'update') {
+    let id = 'written-here';
+    if (planCase.startedBy === 'web') ({ id } = await createFilter([], planCase.from));
+    else storeAsWrittenHere(id, planCase.from);
+    const read = async () => ({ row: (await filterRows()).find(row => row.id === id), ...(await readStoredFilter(id)) });
+    const from = await read();
+    const marker = await crdtMarker();
+    // What the saved filter menu sends, for a changed condition and for a new name alike.
+    await runHandler(handlers['filter-update'], { state: { id, ...planCase.to }, filters: await filterRows() }, { name: 'filter-update' });
+    const messages = await crdtMessagesSince(marker);
+    const updated = await read();
+    storeAsWrittenHere('updated-here', planCase.to);
+    Object.assign(record, { startedBy: planCase.startedBy, to: planCase.to, from, messages, updated, stored: await readStoredFilter('updated-here') });
   } else if (planCase.kind === 'search') {
     const compiled = { errors: [], filters: [freeTextFilter(planCase.search)] };
     Object.assign(record, { search: planCase.search, compiled, ...(await familyResults(compiled.filters)) });

@@ -334,7 +334,7 @@ const manifestText = JSON.stringify({
   familyCounts: Object.fromEntries(FAMILIES.map(family => [family, records.filter(record => record.family === family).length])),
   caseCount: records.length,
   amountUnits: 'integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings',
-  execution: 'Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client\'s real account page over upstream\'s connection mock, answered from what the loot-core run recorded, and run the page\'s own last list query in loot-core',
+  execution: 'Actual filter handlers (filter-create, filter-update, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client\'s real account page over upstream\'s connection mock, answered from what the loot-core run recorded, and run the page\'s own last list query in loot-core',
   scope: 'synthetic local data only; no server round trip',
   normalization: [
     'filter ids minted by uuid v4 are mocked with a counter reset per case and renamed uuid-<n> by first appearance within a case',
