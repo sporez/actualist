@@ -201,6 +201,11 @@ final class SavedTransactionFiltersCoordinator {
                 if setsDefault { statusMessage = "Saved. Reopen this list to set it as the default." }
                 return
             }
+            // Actual also saves conditions its query fails on. They cannot be a default or show a list.
+            if let reason = SavedTransactionFilterPresentation.unusableText(created) {
+                statusMessage = "Saved. \(reason)."
+                return
+            }
             guard start.listIsUnchanged(self) else { return }
             if setsDefault, start.defaultFilterID == defaultFilterID {
                 defaultFilterStore?.setDefaultSpendingFilterID(created.id, budgetID: budgetID)

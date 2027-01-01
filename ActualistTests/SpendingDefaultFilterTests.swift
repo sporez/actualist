@@ -294,6 +294,43 @@ struct SpendingDefaultFilterTests {
         #expect(try await database.pendingLocalSyncMessageCount() == unsent)
     }
 
+    /// Actual saves a filter its query fails on. It is no default to open with, and the list does not show it.
+    @Test(arguments: [(TransactionQueryNotesOperation.isEqual, "$nosuch", false), (.contains, "trip", true)])
+    func savingAsDefaultReplacesTheDefaultOnlyWithAFilterThatRuns(
+        _ operation: TransactionQueryNotesOperation, _ text: String, runs: Bool
+    ) async throws {
+        let fixture = try await makeFixture(defaultFilterID: "on-budget")
+        let (model, state) = (fixture.visit.model, fixture.state)
+        await fixture.appear()
+        await model.applyStructuredConditions(
+            [], join: .and, savedFilterID: nil, budgetID: "group-1", repository: state.transactionRepository
+        )
+        await model.applyStructuredConditions(
+            [.notes(.init(operation: operation, text: text))], join: .and, savedFilterID: nil, budgetID: "group-1",
+            repository: state.transactionRepository
+        )
+        let before = model.filterSelection
+        let presentation = SavedTransactionFiltersPresentation()
+        presentation.present(viewModel: model, appState: state)
+        let sheet = try #require(presentation.coordinator)
+        await sheet.load()
+        sheet.nameDraft = "Typed"
+        sheet.setsCreatedFilterAsDefault = true
+
+        await sheet.saveCurrentConditions()
+
+        let saved = try #require(sheet.filters.first { $0.name == "Typed" })
+        #expect(sheet.errorMessage == nil && saved.isSupported == runs)
+        #expect(state.defaultSpendingFilterID(budgetID: "group-1") == (runs ? saved.id : "on-budget"))
+        #expect(model.activeSavedFilterID == (runs ? saved.id : nil))
+        if runs {
+            #expect(sheet.statusMessage == nil)
+        } else {
+            #expect(model.filterSelection == before)
+            #expect(sheet.statusMessage == "Saved. “$nosuch” does not name text a transaction can be compared with, so the filter cannot be used.")
+        }
+    }
+
     @Test func aSheetOfAnEarlierOpeningChangesNothing() async throws {
         let fixture = try await makeFixture(defaultFilterID: nil)
         await fixture.appear()
