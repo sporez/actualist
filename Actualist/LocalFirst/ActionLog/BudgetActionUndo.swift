@@ -189,6 +189,9 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
         var proposedCleared: Bool? = nil
         var proposedAmount: Int? = nil
         var isLinkedEntry: Bool = false
+        /// Where the transaction is once undone, for a line that names one stored row.
+        var accountID: String? = nil
+        var accountName: String? = nil
     }
 
     /// One thing the undo of a payee or category-learning action changes back.

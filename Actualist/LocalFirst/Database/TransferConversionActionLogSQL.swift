@@ -104,15 +104,21 @@ enum TransferConversionActionLogSQL {
     ) throws -> [BudgetActionUndoPreview.TransactionLine] {
         let payeeID = edit.primaryBefore.payeeID
         let payeeNames = try PayeeSQL.reviewPayeeNames(payeeIDs: [payeeID], in: database, db: db)
+        let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: false, in: database, db: db)
+        let accountID = edit.primaryBefore.accountID
+        let addedAccountID = edit.addedTransferRow?.accountID
         return [
             BudgetActionUndoPreview.TransactionLine(
                 id: edit.primaryBefore.id,
                 payeeName: payeeID.flatMap { payeeNames[$0] },
                 amount: edit.primaryBefore.amount,
-                effect: .transferRemoval
+                effect: .transferRemoval,
+                accountID: accountID,
+                accountName: accountNames[accountID]
             ),
             BudgetActionUndoPreview.TransactionLine(
-                id: addedRowID, amount: edit.addedTransferRow?.amount, effect: .delete, isLinkedEntry: true
+                id: addedRowID, amount: edit.addedTransferRow?.amount, effect: .delete, isLinkedEntry: true,
+                accountID: addedAccountID, accountName: addedAccountID.flatMap { accountNames[$0] }
             ),
         ]
     }

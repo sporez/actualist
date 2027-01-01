@@ -476,8 +476,10 @@ enum TransactionActionLogSQL {
 
     static func undoPreviewLines(
         record: BudgetActionRecord,
-        plan: BudgetActionUndoPlan
-    ) -> [BudgetActionUndoPreview.TransactionLine] {
+        plan: BudgetActionUndoPlan,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [BudgetActionUndoPreview.TransactionLine] {
         switch record.summary {
         case .createTransaction(let create):
             guard case .tombstoneTransactions = plan else { return [] }
@@ -535,6 +537,10 @@ enum TransactionActionLogSQL {
             guard case .transactionBatch(let inverse) = record.inverse else { return [] }
             let afterByID = Dictionary(uniqueKeysWithValues: inverse.afterSnapshots.map { ($0.id, $0) })
             let beforeByID = Dictionary(uniqueKeysWithValues: inverse.beforeSnapshots.map { ($0.id, $0) })
+            let payeeNames = try PayeeSQL.reviewPayeeNames(
+                payeeIDs: inverse.beforeSnapshots.map(\.payeeID), in: database, db: db
+            )
+            let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: false, in: database, db: db)
             return inverse.selectedTransactionIDs.compactMap { id in
                 guard let before = beforeByID[id], let after = afterByID[id] else { return nil }
                 let effect: BudgetActionUndoPreview.TransactionLine.Effect
@@ -546,13 +552,15 @@ enum TransactionActionLogSQL {
                 }
                 return BudgetActionUndoPreview.TransactionLine(
                     id: id,
-                    payeeName: nil,
+                    payeeName: before.payeeID.flatMap { payeeNames[$0] },
                     amount: before.amount,
                     currentCategoryID: after.assignedCategoryID,
                     proposedCategoryID: before.assignedCategoryID,
                     effect: effect,
                     currentCleared: after.cleared,
-                    proposedCleared: before.cleared
+                    proposedCleared: before.cleared,
+                    accountID: before.accountID,
+                    accountName: before.accountID.flatMap { accountNames[$0] }
                 )
             }
         case .transactionDuplicate:

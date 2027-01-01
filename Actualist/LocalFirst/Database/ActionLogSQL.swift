@@ -315,7 +315,9 @@ enum ActionLogSQL {
                         actionID: record.id,
                         month: record.inverse.month,
                         entries: [],
-                        transactionLines: TransactionActionLogSQL.undoPreviewLines(record: record, plan: plan),
+                        transactionLines: try TransactionActionLogSQL.undoPreviewLines(
+                            record: record, plan: plan, in: database, db: db
+                        ),
                         block: nil
                     )
                 case .removeAddedTransfer(let edit, let addedRowID):

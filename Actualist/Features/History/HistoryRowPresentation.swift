@@ -42,6 +42,8 @@ struct HistoryUndoReviewPresentation: Identifiable, Equatable, Sendable {
     struct Entry: Identifiable, Equatable, Sendable {
         let categoryID: String
         let name: String
+        /// The account of a transaction line.
+        var detail: String? = nil
         let currentText: String
         let proposedText: String
 
@@ -404,6 +406,9 @@ enum HistoryRowPresentation {
                 return HistoryUndoReviewPresentation.Entry(
                     categoryID: line.id,
                     name: name,
+                    detail: line.accountName.map {
+                        PrivacyDisplay.name($0, enabled: privacyEnabled, kind: .account, id: line.accountID ?? line.id)
+                    },
                     currentText: current,
                     proposedText: proposed
                 )

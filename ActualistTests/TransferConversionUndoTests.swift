@@ -155,6 +155,8 @@ struct TransferConversionUndoTests {
         #expect(entries.map(\.name) == [
             privacyEnabled ? PrivacyDisplay.sampleName(for: .payee, id: "Coffee Shop") : "Coffee Shop", "Matching transaction",
         ])
+        #expect(entries.map(\.detail) == (privacyEnabled
+            ? ["checking", "credit"].map { PrivacyDisplay.sampleName(for: .account, id: $0) } : ["Checking", "Credit Card"]))
         #expect(entries.last?.currentText.contains("123.45") == !privacyEnabled)
     }
 
