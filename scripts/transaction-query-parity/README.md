@@ -103,7 +103,7 @@ account, and rows with no live payee.
 - **`roundtrip` — 15 edits, both directions:** `from` is stored by Actual's `filter-create`. `stored` is
   what Actualist has to write for the named edit; Actual reads it back, compiles it and answers with
   rows. The replay makes the edit in Actualist's filter editor and compares the stored conditions and
-  the rows of both.
+  the rows of both. See [What the round trips cover](#what-the-round-trips-cover).
 - **`selection` — 4 sequences on the account page:** a condition added to an active saved filter and
   then changed, a saved filter picked over another, one picked over unsaved conditions, and the active
   one deleted from the page's own menu. Each step records the settled conditions, join, saved filter and
@@ -133,7 +133,40 @@ What was recorded for the invalid conditions, all of which the compiler leaves o
   section" and made no list query. `page.queried` is false and `page.error` is the error it showed. No
   rows are recorded.
 
-No case is oracle-only. The Q3 free-text flat search is an intended Actualist difference.
+No case is oracle-only. The intended Actualist differences are in `config/parity/known-divergences.json`:
+free-text search stays flat (`OP-78`), split lines whose parent is gone stay hidden (`OP-79`), a filter
+with a condition Actual leaves out is refused whole (`OP-280`), the old `description` field is read as `payee`
+(`OP-281`), deleting the active filter keeps its rows (`OP-282`), and a saved filter picked over unsaved
+conditions asks first (`OP-283`).
+
+## What the round trips cover
+
+Most of the 525 cases compare one direction: a condition in Actual's form, run by both apps. That does not
+show that Actual can read what Actualist writes. Counting each field with its operators, amount directions,
+yes and no, and "nothing" as separate forms, the web's filter editor can, by its source, save 77. Empty
+values, references and extra keys are not counted; their cases are in the matrix above.
+
+| Evidence | Forms |
+| --- | --- |
+| Actual's form read and run here with Actual's rows | 71 (for `reconciled` true only the query, no stored filter) |
+| Written by Actualist's filter editor, saved, and read back by Actual with the same rows | 11 |
+| Kept as stored while another condition is edited, and read back by Actual | 8 more |
+| Actual's JSON saved here as a new filter, with the row and messages Actual writes (and a `tombstone` cell) | 66 |
+
+- **Written here:** date `isbetween`; signed amount `isbetween`; account `is` and `offBudget`; payee `contains`;
+  cleared true and false; notes `contains` and `hasAnyTag`; transfer true; category group `is`. `selection` also
+  compares a payee `isNot` made on the list, which is not saved.
+- **Kept:** date month, `gte` and `lte`; outflow amount `gte`; account `onBudget`; reconciled false; transfer
+  false; category group `notOneOf`. Some were kept only with extra detail, such as a report's options.
+- **No case in either direction:** category `isNot` with a category; inflow `isapprox` and `lt`; outflow `is`,
+  `gt` and `lte`.
+- **Saved as a new filter** passes the fixture's JSON through, so it checks the row and the messages, not what
+  the editor writes. Nothing that the editor writes is checked against Actual for category or reconciled.
+- **Not run at all:** Actual's `filter-update` (its own edit or rename of a filter), a join changed in a
+  round trip, Actual's filter editor popover, and a server. What Actualist writes is put into Actual's
+  database as rows, not synced. The account page opens no reconciled, transfer or category group condition.
+- A filter with `customName` and `queryFilter` has no case. `TransactionSavedFilterReadTests` checks that it is
+  listed unchanged and never run.
 
 ## Determinism and normalization
 
