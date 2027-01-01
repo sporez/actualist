@@ -121,6 +121,38 @@ struct TransactionQueryOracleReplayTests {
         "group-transfer-no-and-nothing",
         "group-transfer-yes-or-income",
         "group-category-nothing-or-hidden",
+        "value-account-is-not-empty",
+        "value-account-is-empty",
+        "value-account-not-one-of-empty",
+        "value-account-one-of-empty",
+        "value-account-one-of-empty-and-id",
+        "value-account-not-one-of-none",
+        "value-payee-is-empty",
+        "value-payee-is-not-empty",
+        "value-payee-one-of-null-and-id",
+        "value-payee-not-one-of-null-and-id",
+        "value-payee-not-one-of-null-and-empty",
+        "value-category-is-not-empty",
+        "value-category-is-space",
+        "value-category-is-not-space",
+        "value-group-is-not-empty",
+        "value-payee-contains-empty-text",
+        "value-payee-doesnotcontain-empty-text",
+        "value-payee-matches-empty-text",
+        "value-category-contains-empty-text",
+        "value-group-contains-empty-text",
+        "value-deleted-account-is",
+        "value-deleted-account-is-not",
+        "value-deleted-account-one-of",
+        "value-deleted-account-not-one-of",
+        "value-deleted-account-is-not-live",
+        "value-deleted-account-is-nothing",
+        "value-deleted-account-is-not-nothing",
+        "value-deleted-account-on-budget",
+        "value-deleted-account-off-budget",
+        "value-deleted-account-contains",
+        "value-deleted-account-does-not-contain",
+        "value-deleted-account-matches-empty",
     ]
 
     nonisolated private static let savedFilterCaseIDs = [
@@ -155,6 +187,27 @@ struct TransactionQueryOracleReplayTests {
         "opened-amount-range-extra-keys",
         "opened-amount-range-outflow-extra-keys",
         "opened-range-extra-keys-or-account",
+        "opened-extra-report-date",
+        "opened-extra-report-inflow",
+        "opened-extra-report-outflow",
+        "opened-extra-report-drilldown",
+        "opened-extra-date-note",
+        "opened-extra-date-month-on-day",
+        "opened-extra-date-year-on-month",
+        "opened-extra-date-range-option",
+        "opened-extra-amount-month",
+        "opened-extra-amount-text-inflow",
+        "opened-extra-amount-number-outflow",
+        "opened-extra-amount-empty-directions",
+        "opened-extra-amount-both-directions",
+        "opened-extra-amount-range-text-outflow",
+        "opened-extra-amount-range-note",
+        "opened-extra-id-option",
+        "opened-extra-flag-option",
+        "opened-extra-notes-option",
+        "opened-extra-unknown-key",
+        "opened-extra-wrong-type",
+        "opened-extra-unknown-key-or-date",
     ]
 
     /// Actual leaves the condition out and lists what the others select.
@@ -267,6 +320,15 @@ struct TransactionQueryOracleReplayTests {
             workflow.drafts[try Self.index(0, in: workflow)].date.endDate = try #require(TransactionFilterDateDraft.date(from: day))
         },
         "roundtrip-amount-range-first-bound": { $0.drafts[try Self.index(0, in: $0)].amount.text = "-5.00" },
+        "roundtrip-report-drilldown-add-cleared": { workflow in
+            let index = try #require(workflow.drafts.firstIndex { $0.field == .cleared })
+            workflow.drafts[index].flag = false
+        },
+        "roundtrip-unknown-keys-kept": { $0.removeCondition($0.drafts[try Self.index(1, in: $0)].id) },
+        "roundtrip-empty-text-changed": { workflow in
+            let index = try #require(workflow.drafts.firstIndex { $0.field == .payee })
+            workflow.drafts[index].identifier.text = "exact"
+        },
         "roundtrip-group-changed-beside-transfer": {
             $0.drafts[try Self.index(0, in: $0)].identifier.selectedIDs = ["group-hidden"]
         },
@@ -287,6 +349,9 @@ struct TransactionQueryOracleReplayTests {
         "roundtrip-second-duplicate-changed",
         "roundtrip-date-range-second-bound",
         "roundtrip-amount-range-first-bound",
+        "roundtrip-report-drilldown-add-cleared",
+        "roundtrip-unknown-keys-kept",
+        "roundtrip-empty-text-changed",
         "roundtrip-group-changed-beside-transfer",
         "roundtrip-transfer-to-yes",
         "roundtrip-notes-reference-kept",

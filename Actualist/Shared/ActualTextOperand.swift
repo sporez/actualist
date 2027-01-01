@@ -66,6 +66,11 @@ struct ActualTextField: Hashable, Sendable {
     let owner: Owner
     let column: Column
 
+    static let accountName = Self(owner: .account(.transaction), column: .name)
+    static let payeeName = Self(owner: .payee(.transaction), column: .name)
+    static let categoryName = Self(owner: .category, column: .name)
+    static let categoryGroupName = Self(owner: .categoryGroup, column: .name)
+
     /// Every field by the path a filter names it with.
     static let byPath: [String: Self] = {
         var fields: [String: Self] = [:]

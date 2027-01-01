@@ -8,7 +8,7 @@ struct TransactionFeedQueryTests {
             TransactionQueryDateCondition(operation: .isOnOrAfter, day: day)
         )
         let categories = TransactionQueryCondition.category(
-            .oneOf([" utilities ", nil, "groceries", "utilities", ""])
+            .oneOf(["utilities", nil, "groceries", "utilities"])
         )
         let excludesTransfers = TransactionQueryCondition.transfer(false)
 
@@ -47,12 +47,10 @@ struct TransactionFeedQueryTests {
         #expect(nonTransfers.signature.stableSortKey.contains("transfer|false"))
     }
 
-    @Test func blankIDOperandsAreRemovedWithoutErasingExplicitNull() {
-        #expect(TransactionQueryIDCondition.equals(nil).values == [nil])
-        #expect(TransactionQueryIDCondition.equals("  ").values.isEmpty)
-        #expect(TransactionQueryIDCondition.doesNotEqual("\n").values.isEmpty)
-        #expect(TransactionQueryIDCondition.oneOf([" ", nil, " market "]).values == [nil, "market"])
-        #expect(TransactionQueryIDCondition.notOneOf(["", "  "]).values.isEmpty)
+    @Test func anEmptyIDIsNeitherNothingNorNoCondition() {
+        #expect(TransactionQueryIDCondition.equals(nil) != .equals(""))
+        #expect(TransactionQueryIDCondition.doesNotEqual("").values == [""])
+        #expect(TransactionQueryIDCondition.oneOf(["", nil, "market", ""]).values == [nil, "", "market"])
     }
 
     @Test func queryReplacementKeepsTheOtherNormalizedIdentityFields() throws {

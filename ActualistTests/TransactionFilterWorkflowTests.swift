@@ -23,6 +23,8 @@ struct TransactionFilterWorkflowTests {
         .accountOnBudget(false),
         .payee(.equals(nil)),
         .name(.init(field: .payee, operation: .contains, text: "café")),
+        .name(.init(field: .payee, operation: .doesNotContain, text: "")),
+        .name(.init(field: .account, operation: .matches, text: "$payee.name")),
         .category(.notOneOf(["groceries"])),
         .name(.init(field: .category, operation: .doesNotContain, text: "food")),
         .notes(.init(operation: .hasAnyTag, text: "#trip")),
@@ -151,10 +153,9 @@ struct TransactionFilterWorkflowTests {
         let conditions = SavedFilterCondition.stored(#"""
             [{"field":"account","op":"is","value":null}, {"field":"account","op":"oneOf","value":[" "]},
              {"field":"payee","op":"is","value":"\n"}, {"field":"category","op":"oneOf","value":[null,"retired-category"]},
-             {"field":"amount","op":"is","value":10.5}, {"field":"amount","op":"gt","value":-100,"options":{"inflow":true}},
-             {"field":"payee","op":"contains","value":""}]
+             {"field":"amount","op":"is","value":10.5}, {"field":"amount","op":"gt","value":-100,"options":{"inflow":true}}]
             """#)
-        #expect(conditions.count == 7)
+        #expect(conditions.count == 6)
         let workflow = TransactionFilterWorkflow(TransactionFilterDraft(conditions: conditions, join: .or))
         #expect(workflow.preservedConditionSummaries.count == conditions.count)
         #expect(workflow.preservedConditionSummaries.contains { $0.contains("No category") })
@@ -205,16 +206,22 @@ struct TransactionFilterWorkflowTests {
         #expect(!applied)
     }
 
-    /// A hidden group is offered. A deleted one keeps its ID.
-    @Test func groupOptionsComeFromTheBudgetsOwnGroups() async throws {
-        let workflow = TransactionFilterWorkflow(conditions: [.categoryGroup(.oneOf(["hidden", "deleted"]))])
+    /// A hidden group or category is offered. A deleted one keeps its ID.
+    @Test func groupAndCategoryOptionsComeFromTheBudgetsOwn() async throws {
+        let workflow = TransactionFilterWorkflow(conditions: [
+            .categoryGroup(.oneOf(["hidden", "deleted"])), .category(.equals("hobby")),
+        ])
         await workflow.loadOptions(
             budgetID: "budget", repository: AccountTransactionsRecordingRepository(),
-            categoryRepository: categories(CategoryChoices(groups: [.init(id: "hidden", name: "Old things")], categories: []))
+            categoryRepository: categories(CategoryChoices(
+                groups: [.init(id: "hidden", name: "Old things")],
+                categories: [ActualCategory(id: "hobby", name: "Hobby", isIncome: false, hidden: true, groupID: "hidden")]
+            ))
         ).value
         let draft = try #require(workflow.drafts.first { $0.field == .categoryGroup })
         #expect(workflow.optionsForSelection(in: draft).map(\.id) == ["hidden", "deleted"])
         #expect(workflow.selectionSummary(for: draft) == "Unavailable (deleted), Old things")
+        #expect(workflow.selectionSummary(for: workflow.drafts[4]) == "Hobby")
     }
 
     @Test func loadedClosedAccountOptionsRemainAvailableForSpendingFilters() async {
@@ -402,11 +409,13 @@ struct TransactionFilterWorkflowTests {
         let retry = workflow.loadOptions(
             budgetID: "budget",
             repository: repository,
-            categoryRepository: categories(),
+            categoryRepository: categories(CategoryChoices(groups: [], categories: [
+                ActualCategory(id: "groceries", name: "Groceries", isIncome: false, hidden: false, groupID: nil),
+            ])),
             availableAccounts: []
         )
         try await repository.waitForOptionsRequest(2, tasks: [retry])
-        repository.finishOptionsRequest(2, with: options(categoryID: "groceries"))
+        repository.finishOptionsRequest(2, with: options())
         await retry.value
 
         #expect(workflow.errorMessage == nil)
@@ -460,12 +469,11 @@ struct TransactionFilterWorkflowTests {
 
     private func options(
         accountID: String? = nil,
-        payeeID: String? = nil,
-        categoryID: String? = nil
+        payeeID: String? = nil
     ) -> TransactionEditorOptions {
         TransactionEditorOptions(
             accounts: accountID.map { [ActualAccount(id: $0, name: "New Account", offbudget: false, closed: false)] } ?? [],
-            categories: categoryID.map { [ActualCategory(id: $0, name: "Groceries", isIncome: false, hidden: false, groupID: nil)] } ?? [],
+            categories: [],
             categoryGroups: [],
             payees: payeeID.map { [ActualPayee(id: $0, name: "Late Payee", category: nil, transferAccount: nil)] } ?? []
         )

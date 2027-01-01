@@ -253,7 +253,7 @@ final class TransactionFilterWorkflow {
                 guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return TransactionFilterOption(id: id, title: title)
             }.sorted(by: optionOrder)
-            categories = options.categories.compactMap { category in
+            categories = choices.categories.compactMap { category in
                 guard let id = category.id,
                       !category.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return TransactionFilterOption(id: id, title: category.name.actualistCategoryNameParts.name)
@@ -324,7 +324,8 @@ final class TransactionFilterWorkflow {
 
     private func summary(field: TransactionFilterField, value: TransactionQueryIDCondition) -> String {
         let values = value.values.map { id in
-            id.map { optionTitle(for: $0, in: field) } ?? "No \(field.name)"
+            guard let id else { return "No \(field.name)" }
+            return id.allSatisfy(\.isWhitespace) ? "nothing" : optionTitle(for: id, in: field)
         }
         guard !values.isEmpty else { return "\(field.title) with no value" }
         return "\(field.title) \(RulePresentation.operationName(value.operation.rawValue).lowercased()) "

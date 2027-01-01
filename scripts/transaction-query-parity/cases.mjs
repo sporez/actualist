@@ -393,6 +393,29 @@ const GROUPS_WORLD = {
   ],
 };
 
+// Rows left on a deleted account, whose transfer payee went with it, as Actual deletes one.
+const DELETED_ACCOUNT_WORLD = {
+  accounts: [
+    { id: 'acct-live', name: 'Checking', offbudget: false },
+    { id: 'acct-gone', name: 'Closed Savings', offbudget: false },
+    { id: 'acct-gone-off', name: 'Old Brokerage', offbudget: true },
+  ],
+  payees: [{ id: 'payee-gone', name: '', transferAccount: 'acct-gone', tombstone: true }],
+  payeeMappings: [],
+  categories: [],
+  categoryMappings: [],
+  transactions: [
+    ['d-live', {}],
+    ['d-live-to-gone', { payee: 'payee-gone', transferID: 'd-gone' }],
+    ['d-gone', { account: 'acct-gone', amount: 100, transferID: 'd-live-to-gone' }],
+    ['d-gone-parent', { account: 'acct-gone', amount: -300, isParent: true }],
+    ['d-gone-child', { account: 'acct-gone', isChild: true, parentID: 'd-gone-parent' }],
+    ['d-gone-sibling', { account: 'acct-gone', amount: -200, isChild: true, parentID: 'd-gone-parent' }],
+    ['d-gone-off', { account: 'acct-gone-off' }],
+  ].map(([id, fields], index) => row(id, { account: 'acct-live', date: 20260901, notes: id, sortOrder: 2000 - index * 100, ...fields })),
+  updates: [['accounts', 'acct-gone', { tombstone: 1 }], ['accounts', 'acct-gone-off', { tombstone: 1 }]],
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -420,6 +443,7 @@ export const WORLDS = {
   uncategorized: UNCATEGORIZED_WORLD,
   notes: NOTES_WORLD,
   groups: GROUPS_WORLD,
+  'deleted-account': DELETED_ACCOUNT_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -797,6 +821,71 @@ function textCases() {
   ];
 }
 
+// ---------------------------------------------------------------- empty values, deleted accounts, names
+
+function valueCases() {
+  const value = (id, condition, world) => ({
+    ...conditionCase(`value-${id}`, `${condition.field} ${condition.op} ${JSON.stringify(condition.value)}`, condition, null, world),
+    family: 'values',
+  });
+  const account = (op, operand) => idCondition('account', op, operand);
+  return [
+    // Left behind when the web's editor goes from "on budget" back to an operator with a value.
+    value('account-is-not-empty', account('isNot', ''), 'query'),
+    value('account-is-empty', account('is', ''), 'query'),
+    value('account-not-one-of-empty', account('notOneOf', ['']), 'query'),
+    value('account-one-of-empty', account('oneOf', ['']), 'query'),
+    value('account-one-of-empty-and-id', account('oneOf', ['', 'acct-on-1']), 'query'),
+    value('account-not-one-of-none', account('notOneOf', []), 'query'),
+    value('payee-is-empty', idCondition('payee', 'is', ''), 'query'),
+    value('payee-is-not-empty', idCondition('payee', 'isNot', ''), 'query'),
+    value('payee-one-of-null-and-id', idCondition('payee', 'oneOf', [null, 'payee-target', 'payee-target']), 'query'),
+    value('payee-not-one-of-null-and-id', idCondition('payee', 'notOneOf', [null, 'payee-target']), 'query'),
+    value('payee-not-one-of-null-and-empty', idCondition('payee', 'notOneOf', [null, '']), 'query'),
+    value('category-is-not-empty', idCondition('category', 'isNot', ''), 'query'),
+    value('category-is-space', idCondition('category', 'is', ' '), 'query'),
+    value('category-is-not-space', idCondition('category', 'isNot', ' '), 'query'),
+    value('group-is-not-empty', idCondition('category_group', 'isNot', ''), 'groups'),
+    ...['contains', 'doesNotContain', 'matches'].map(op => value(`payee-${op.toLowerCase()}-empty-text`, idCondition('payee', op, ''), 'query')),
+    value('category-contains-empty-text', idCondition('category', 'contains', ''), 'query'),
+    value('group-contains-empty-text', idCondition('category_group', 'contains', ''), 'groups'),
+    value('deleted-account-is', account('is', 'acct-gone'), 'deleted-account'),
+    value('deleted-account-is-not', account('isNot', 'acct-gone'), 'deleted-account'),
+    value('deleted-account-one-of', account('oneOf', ['acct-gone', 'acct-live']), 'deleted-account'),
+    value('deleted-account-not-one-of', account('notOneOf', ['acct-gone', 'acct-live']), 'deleted-account'),
+    value('deleted-account-is-not-live', account('isNot', 'acct-live'), 'deleted-account'),
+    value('deleted-account-is-nothing', account('is', null), 'deleted-account'),
+    value('deleted-account-is-not-nothing', account('isNot', null), 'deleted-account'),
+    value('deleted-account-on-budget', account('onBudget', null), 'deleted-account'),
+    value('deleted-account-off-budget', account('offBudget', null), 'deleted-account'),
+    value('deleted-account-contains', account('contains', 'savings'), 'deleted-account'),
+    value('deleted-account-does-not-contain', account('doesNotContain', 'checking'), 'deleted-account'),
+    value('deleted-account-matches-empty', account('matches', '^$'), 'deleted-account'),
+  ];
+}
+
+// A pattern for a name is read like one for notes, but keeps its case.
+function nameTextCases() {
+  const values = {
+    'field-payee-name': ['payee', '$payee.name'], 'field-notes': ['payee', '$notes'], 'field-imported-payee': ['payee', '$imported_payee'],
+    'field-wrong-case': ['payee', '$Notes'], 'no-such-field': ['payee', '$nosuch'], 'dollar-alone': ['payee', '$'],
+    parameter: ['payee', ':param'], 'escaped-dollar': ['payee', '\\$'], 'escaped-dollar-after-text': ['payee', 'coffee\\$'],
+    'field-schedule-amount-op': ['payee', '$schedule._amountOp'], 'field-amount': ['payee', '$amount'],
+    'account-field': ['account', '$account.name'], 'account-official-name': ['account', '$notes'],
+    'category-field': ['category', '$category.name'], 'category-notes': ['category', '$notes'],
+    'group-field': ['category_group', '$category.group.name'], 'group-notes': ['category_group', '$notes'],
+    'group-parameter': ['category_group', ':param'],
+  };
+  const food = idCondition('category', 'is', 'category-notes-food');
+  return [
+    ...Object.entries(values).map(([id, [field, pattern]]) =>
+      textCase(`name-matches-${id}`, [idCondition(field, 'matches', pattern)], { creates: id === 'no-such-field' })),
+    textCase('name-contains-escaped-dollar', [idCondition('payee', 'contains', 'cof\\$')]),
+    textCase('name-contains-field', [idCondition('payee', 'contains', '$notes')]),
+    textCase('name-failing-beside-category-or', [food, idCondition('account', 'matches', '$nosuch')], { conditionsOp: 'or' }),
+  ];
+}
+
 // ---------------------------------------------------------------- stored filters opened on the page
 
 // `dropped` is the author's intent: whether the condition list holds one Actual cannot build. The
@@ -837,6 +926,35 @@ const INVALID_CONDITIONS = {
   'missing-operator': { field: 'account', value: 'acct-on-2', type: 'id' },
 };
 
+// Keys Actual ignores. The first three are what a report's "show activity" adds (showActivity.ts).
+const REPORT_AMOUNT = isOutflow => ({ field: 'amount', op: 'gte', value: 0, options: { type: 'number', inflow: !isOutflow, outflow: isOutflow } });
+const REPORT_END_DATE = { field: 'date', op: 'lte', value: '2026-09-20', options: { date: true } };
+const EXTRA_KEYS = {
+  'report-date': [REPORT_END_DATE],
+  'report-inflow': [REPORT_AMOUNT(false)],
+  'report-outflow': [REPORT_AMOUNT(true)],
+  'report-drilldown': [
+    idCondition('category', 'oneOf', ['category-target', 'category-exact']), dateCondition('gte', '2026-09-19'), REPORT_END_DATE,
+    REPORT_AMOUNT(true), idCondition('account', 'notOneOf', ['acct-off']),
+  ],
+  'date-note': [dateCondition('gt', '2026-09-20', { note: 'x' })],
+  'date-month-on-day': [dateCondition('is', '2026-09-20', { month: true })],
+  'date-year-on-month': [dateCondition('is', '2026-09', { year: true, date: true })],
+  'date-range-option': [dateCondition('isbetween', { num1: '2026-09-20', num2: '2026-09-21' }, { date: true })],
+  'amount-month': [amountCondition('lt', -1000, { month: true })],
+  'amount-text-inflow': [amountCondition('gt', 0, { inflow: 'yes' })],
+  'amount-number-outflow': [amountCondition('gte', 2000, { outflow: 1, inflow: 0 })],
+  'amount-empty-directions': [amountCondition('lt', 0, { outflow: '', inflow: null })],
+  'amount-both-directions': [amountCondition('gte', 2000, { inflow: true, outflow: true })],
+  'amount-range-text-outflow': [amountRangeCondition(1000, 2000, { outflow: 'no' })],
+  'amount-range-note': [amountRangeCondition(-1000, -2000, { note: 'x' })],
+  'id-option': [{ ...VALID_ACCOUNT, options: { inflow: true } }],
+  'flag-option': [{ ...flag('cleared', false), options: { note: 'x' } }],
+  'notes-option': [{ ...notesCondition('contains', 'exact'), options: { note: 'x' } }],
+  'unknown-key': [{ ...VALID_ACCOUNT, colour: 'red' }],
+  'wrong-type': [{ ...VALID_ACCOUNT, type: 'string' }],
+};
+
 function openedCases() {
   const dateRange = value => dateCondition('isbetween', value);
   const extra = { num3: 5, note: 'kept', nested: { a: [1, null] } };
@@ -850,6 +968,8 @@ function openedCases() {
     openedCase('amount-range-outflow-extra-keys',
       [{ ...amountRangeCondition(0, 0, { outflow: true }), value: { ...extra, num1: 1500, num2: 3000 } }], 'and', false),
     openedCase('range-extra-keys-or-account', [dateRange({ ...extra, ...dates }), VALID_ACCOUNT], 'or', false),
+    ...Object.entries(EXTRA_KEYS).map(([id, conditions]) => openedCase(`extra-${id}`, conditions, 'and', false)),
+    openedCase('extra-unknown-key-or-date', [{ ...VALID_ACCOUNT, colour: 'red' }, dateCondition('lt', '2026-09-20', { note: 'x' })], 'or', false),
     ...Object.entries(INVALID_CONDITIONS).flatMap(([id, condition]) => ['and', 'or'].flatMap(op => [
       openedCase(`${id}-beside-valid-${op}`, [VALID_ACCOUNT, condition], op, true),
       openedCase(`${id}-alone-${op}`, [condition], op, true),
@@ -887,6 +1007,15 @@ function roundTripCases() {
       [account('acct-on-2'), account('acct-on-2')], [account('acct-on-2'), account('acct-on-1')], 'or'),
     roundTripCase('date-range-second-bound', 'query', [dateRange('2026-09-19')], [dateRange('2026-09-21')]),
     roundTripCase('amount-range-first-bound', 'query', [amountRange(-1500)], [amountRange(-500)]),
+    roundTripCase('report-drilldown-add-cleared', 'query',
+      [REPORT_END_DATE, REPORT_AMOUNT(true), idCondition('account', 'isNot', '')],
+      [REPORT_END_DATE, REPORT_AMOUNT(true), idCondition('account', 'isNot', ''), flag('cleared', false)]),
+    roundTripCase('unknown-keys-kept', 'query',
+      [{ ...VALID_ACCOUNT, colour: 'red' }, { ...VALID_ACCOUNT, colour: 'blue' }, idCondition('payee', 'contains', '')],
+      [{ ...VALID_ACCOUNT, colour: 'red' }, idCondition('payee', 'contains', '')]),
+    roundTripCase('empty-text-changed', 'query',
+      [idCondition('payee', 'contains', ''), dateCondition('gte', '2026-09-20', { date: true })],
+      [idCondition('payee', 'contains', 'exact'), dateCondition('gte', '2026-09-20', { date: true })]),
     roundTripCase('group-changed-beside-transfer', 'groups',
       [flag('transfer', false), idCondition('category_group', 'is', 'group-expense')],
       [flag('transfer', false), idCondition('category_group', 'is', 'group-hidden')]),
@@ -953,12 +1082,12 @@ function uncategorizedCases() {
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'groups', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'groups', 'values', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
 
 export function buildPlan() {
   const cases = [
     ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
-    ...clearanceCases(), ...groupCases(), ...textCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
+    ...clearanceCases(), ...groupCases(), ...valueCases(), ...textCases(), ...nameTextCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
   ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }

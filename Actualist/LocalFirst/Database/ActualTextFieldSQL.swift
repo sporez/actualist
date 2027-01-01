@@ -50,6 +50,14 @@ enum ActualTextFieldSQL {
         let joins: TransactionReadJoins
     }
 
+    /// Actual's public `account`: nothing once the account is deleted.
+    static func liveAccount(
+        split: TransactionSplitQueryExpressions, in database: isolated BudgetDatabase, db: Database
+    ) throws -> String {
+        guard try database.tableExists("accounts", db: db) else { return split.qualifiedAccount }
+        return try value(of: "id", in: "accounts", id: split.qualifiedAccount, database: database, db: db)
+    }
+
     /// Actual's `category.group`: the live group of the row's live category. A split parent has none.
     static func liveCategoryGroup(
         split: TransactionSplitQueryExpressions, joins: TransactionReadJoins, in database: isolated BudgetDatabase, db: Database

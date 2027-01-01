@@ -51,8 +51,6 @@ struct TransactionSavedFilterReadTests {
             ("Boolean amount", #""amount","value":{"num1":100,"num2":true}"#),
             ("Missing bound", #""amount","value":{"num1":100}"#),
             ("Scalar range", #""amount","value":100"#),
-            ("Unknown option", #""amount","value":{"num1":1,"num2":2},"options":{"month":true}"#),
-            ("Text direction", #""amount","value":{"num1":1,"num2":2},"options":{"inflow":"yes"}"#),
         ]
         var fixtures: [(String?, String?, String)] = [
             ("not json", "and", "Malformed"),
@@ -78,7 +76,7 @@ struct TransactionSavedFilterReadTests {
             )
             #expect(!filter.isSupported)
             // Only a condition Actual itself runs is one Actualist merely lacks.
-            let isLacking = ["Named query", "Unknown option", "Text direction", "Raw query"].contains(name)
+            let isLacking = ["Named query", "Raw query"].contains(name)
             if case .unsupported = filter.compatibility { #expect(isLacking) } else { #expect(!isLacking) }
             #expect(filter.rawConditionsJSON == raw)
             #expect(filter.rawName == name)

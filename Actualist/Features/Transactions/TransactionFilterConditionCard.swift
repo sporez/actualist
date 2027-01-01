@@ -204,6 +204,9 @@ struct TransactionFilterConditionCard: View {
                 .focused(focus, equals: .text(draft.id))
                 .reviewSheetFieldStyle()
                 .accessibilityIdentifier("transaction-filter-text-\(draft.field.rawValue)")
+            if let explanation = draft.identifier.explanation {
+                ReviewSheetFootnote(explanation)
+            }
         } else {
             selectionLink
             identifierOperationPicker

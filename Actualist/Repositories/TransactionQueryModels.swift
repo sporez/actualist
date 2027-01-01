@@ -112,6 +112,9 @@ struct TransactionQueryNameCondition: Hashable, Sendable {
     let field: TransactionQueryNameField
     let operation: TransactionQueryNameOperation
     let text: String
+
+    /// What `matches` compares with. Nil for the others, which never read their text as anything else.
+    var operand: ActualTextOperand? { operation == .matches ? ActualTextOperand(text) : nil }
 }
 
 enum TransactionQueryIDOperation: String, CaseIterable, Hashable, Sendable {
@@ -125,50 +128,23 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
     let operation: TransactionQueryIDOperation
     let values: [String?]
 
-    static func equals(_ value: String?) -> Self {
-        Self(operation: .isEqual, values: normalizedScalar(value))
-    }
+    static func equals(_ value: String?) -> Self { Self(operation: .isEqual, values: [value]) }
 
-    static func doesNotEqual(_ value: String?) -> Self {
-        Self(operation: .isNotEqual, values: normalizedScalar(value))
-    }
+    static func doesNotEqual(_ value: String?) -> Self { Self(operation: .isNotEqual, values: [value]) }
 
-    static func oneOf(_ values: [String?]) -> Self {
-        Self(operation: .isOneOf, values: normalized(values))
-    }
+    static func oneOf(_ values: [String?]) -> Self { Self(operation: .isOneOf, values: canonical(values)) }
 
-    static func notOneOf(_ values: [String?]) -> Self {
-        Self(operation: .isNotOneOf, values: normalized(values))
-    }
+    static func notOneOf(_ values: [String?]) -> Self { Self(operation: .isNotOneOf, values: canonical(values)) }
 
     private init(operation: TransactionQueryIDOperation, values: [String?]) {
         self.operation = operation
         self.values = values
     }
 
-    private static func normalizedScalar(_ value: String?) -> [String?] {
-        guard let value else { return [nil] }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? [] : [trimmed]
-    }
-
-    private static func normalized(_ values: [String?]) -> [String?] {
-        var seen = Set<String?>()
-        var normalized: [String?] = []
-        for value in values {
-            let candidate: String?
-            if let value {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                candidate = trimmed
-            } else {
-                candidate = nil
-            }
-            if seen.insert(candidate).inserted {
-                normalized.append(candidate)
-            }
-        }
-        return normalized.sorted { lhs, rhs in
+    /// Each value once, in one order. Empty text is an ID that no row has, not nothing: Actual stores it
+    /// when an editor is left without a choice, and "is not" it then lists every row.
+    private static func canonical(_ values: [String?]) -> [String?] {
+        Set(values).sorted { lhs, rhs in
             switch (lhs, rhs) {
             case (nil, nil): false
             case (nil, _): true
@@ -235,8 +211,11 @@ enum TransactionQueryCondition: Hashable, Sendable {
 
     /// The text Actual's query fails on. A list with such a condition shows an error, never no rows.
     var failingText: String? {
-        guard case .notes(let condition) = self, case .failing? = condition.operand else { return nil }
-        return condition.text
+        switch self {
+        case .notes(let condition): if case .failing? = condition.operand { condition.text } else { nil }
+        case .name(let condition): if case .failing? = condition.operand { condition.text } else { nil }
+        default: nil
+        }
     }
 
     fileprivate var canonicalKey: String {

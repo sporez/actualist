@@ -325,14 +325,23 @@ private extension RuleConditionRange.AmountDirection {
         self == .signed ? nil : [rawValue: .bool(true)]
     }
 
-    /// Nil for options Actual does not write on an amount.
-    init?(savedOptions: [String: RuleJSONValue]?) {
-        let options = savedOptions ?? [:]
-        for (key, value) in options {
-            guard key == "inflow" || key == "outflow", case .bool = value else { return nil }
+    /// Actual reads `outflow` first, and any value JavaScript counts as true. It ignores every other option,
+    /// such as the `type` a report's "show activity" adds (showActivity.ts).
+    init(savedOptions: [String: RuleJSONValue]?) {
+        func isSet(_ key: String) -> Bool { savedOptions?[key]?.isTrueInJavaScript ?? false }
+        self = isSet("outflow") ? .outflow : isSet("inflow") ? .inflow : .signed
+    }
+}
+
+private extension RuleJSONValue {
+    var isTrueInJavaScript: Bool {
+        switch self {
+        case .null: false
+        case .bool(let value): value
+        case .number(let value): value != 0
+        case .string(let value): !value.isEmpty
+        case .array, .object: true
         }
-        // Actual reads `outflow` first when both are set.
-        self = options["outflow"] == .bool(true) ? .outflow : options["inflow"] == .bool(true) ? .inflow : .signed
     }
 }
 
@@ -350,31 +359,25 @@ extension TransactionQueryCondition {
         // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
         if field == "amount", condition.field == "amount" {
             guard let operation = TransactionQueryAmountOperation(rawValue: condition.operation),
-                  case .number(let value) = condition.value, value.isFinite,
-                  let direction = RuleConditionRange.AmountDirection(savedOptions: condition.options) else { return nil }
+                  case .number(let value) = condition.value, value.isFinite else { return nil }
+            let direction = RuleConditionRange.AmountDirection(savedOptions: condition.options)
             self = .amount(TransactionQueryAmountCondition(operation: operation, value: value, direction: direction))
             return
         }
         if field == "date", condition.operation == "is", case .string(let value) = condition.value,
            let period = TransactionQueryPeriod(rawValue: value) {
             // Actual reads the length of the value; its `month` and `year` options only label the field.
-            guard (condition.options ?? [:]).allSatisfy({ key, value in
-                guard case .bool = value else { return false }
-                return key == "month" || key == "year"
-            }) else { return nil }
             self = .period(period)
             return
         }
         if field == "date" {
             guard let operation = TransactionQueryDateOperation(rawValue: condition.operation),
                   case .string(let value) = condition.value,
-                  let day = TransactionQueryDay(rawValue: value),
-                  condition.options == nil || condition.options?.isEmpty == true else { return nil }
+                  let day = TransactionQueryDay(rawValue: value) else { return nil }
             self = .date(TransactionQueryDateCondition(operation: operation, day: day))
             return
         }
 
-        guard condition.options == nil || condition.options?.isEmpty == true else { return nil }
         if let flag = TransactionQueryFlag(rawValue: field) {
             guard condition.operation == "is", case .bool(let isSet) = condition.value else { return nil }
             self = .flag(flag, isSet)
@@ -450,16 +453,14 @@ extension TransactionQueryCondition {
 
 private extension RuleConditionRange {
     init?(savedField field: String, condition: RuleCondition) {
-        let options = condition.options ?? [:]
         switch field {
         case "date":
-            guard options.isEmpty, let bounds = Self.dateBounds(condition.value) else { return nil }
+            guard let bounds = Self.dateBounds(condition.value) else { return nil }
             self = .date(bounds)
         // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
         case "amount" where condition.field == "amount":
-            guard let direction = AmountDirection(savedOptions: options),
-                  let bounds = Self.amountBounds(condition.value) else { return nil }
-            self = .amount(bounds, direction)
+            guard let bounds = Self.amountBounds(condition.value) else { return nil }
+            self = .amount(bounds, AmountDirection(savedOptions: condition.options))
         default:
             return nil
         }

@@ -147,6 +147,19 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
     }
 }
 
+private extension ActualTextOperand {
+    /// Nil for ordinary text.
+    func explanation(asPattern isPattern: Bool) -> String? {
+        switch self {
+        case .text: nil
+        case .field(let field):
+            isPattern ? "Uses each transaction’s \(field.title) as the pattern." : "Compares with each transaction’s \(field.title)."
+        case .failing(let text):
+            "“\(text)” does not name text a transaction can be compared with, so the list cannot be shown."
+        }
+    }
+}
+
 struct TransactionFilterNotesDraft: Hashable {
     var operation: TransactionQueryNotesOperation = .contains
     var text = ""
@@ -162,9 +175,7 @@ struct TransactionFilterNotesDraft: Hashable {
         switch (operation, condition?.operand) {
         case (.isEqual, .text("")?): "Shows transactions without notes."
         case (.isNotEqual, .text("")?): "Leaves out transactions whose notes are empty."
-        case (.matches, .field(let field)?): "Uses each transaction’s \(field.title) as the pattern."
-        case (_, .field(let field)?): "Compares with each transaction’s \(field.title)."
-        case (_, .failing(let text)?): "“\(text)” does not name text a transaction can be compared with, so the list cannot be shown."
+        case (_, .field?), (_, .failing?): condition?.operand?.explanation(asPattern: operation == .matches)
         case (.hasAllTags, _), (.hasAnyTag, _): "Separate tags with spaces. Upper and lower case count."
         default: nil
         }
@@ -406,11 +417,16 @@ struct TransactionFilterIdentifierDraft: Hashable {
     /// "No payee", "No category" or "No category group".
     private(set) var includesNull = false
     var text = ""
+    /// The filter stores empty text for a name, which Actual compares like any other. Without one, an
+    /// empty field adds no condition.
+    private var storesEmptyText = false
 
     init() {}
 
     fileprivate init?(_ condition: TransactionQueryIDCondition) {
-        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.values.isEmpty else { return nil }
+        // An empty ID stands for no row, and no choice here says that.
+        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.values.isEmpty,
+              !condition.values.contains(where: { $0?.allSatisfy(\.isWhitespace) ?? false }) else { return nil }
         self.operation = operation
         includesNull = condition.values.contains(nil)
         guard !includesNull || (operation.isScalar && condition.values.count == 1) else { return nil }
@@ -418,9 +434,17 @@ struct TransactionFilterIdentifierDraft: Hashable {
     }
 
     fileprivate init?(_ condition: TransactionQueryNameCondition) {
-        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.text.isEmpty else { return nil }
+        guard let operation = Operation(rawValue: condition.operation.rawValue) else { return nil }
         self.operation = operation
         text = condition.text
+        storesEmptyText = condition.text.isEmpty
+    }
+
+    /// What the text compared with a name means, where that is not plain from the text itself.
+    var explanation: String? {
+        guard operation.nameOperation != nil else { return nil }
+        if text.isEmpty { return storesEmptyText ? "Keeps the empty text this filter was saved with." : nil }
+        return operation == .matches ? ActualTextOperand(text).explanation(asPattern: true) : nil
     }
 
     mutating func toggle(_ id: String) {
@@ -435,7 +459,7 @@ struct TransactionFilterIdentifierDraft: Hashable {
     fileprivate func condition(field: TransactionFilterField) throws -> TransactionQueryCondition? {
         if operation.isAccountBudget { return .accountOnBudget(operation == .isOnBudget) }
         if let nameOperation = operation.nameOperation {
-            guard !text.isEmpty, let nameField = TransactionQueryNameField(rawValue: field.rawValue) else { return nil }
+            guard !text.isEmpty || storesEmptyText, let nameField = TransactionQueryNameField(rawValue: field.rawValue) else { return nil }
             return .name(TransactionQueryNameCondition(field: nameField, operation: nameOperation, text: text))
         }
         let values = selectedIDs.sorted().map(Optional.some) + (includesNull ? [nil] : [])

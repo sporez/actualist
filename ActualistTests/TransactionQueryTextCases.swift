@@ -1,4 +1,4 @@
-/// The cases of the transaction query contract that compare text: notes and tags, and the values that
+/// The cases of the transaction query contract that compare text: notes, tags and name patterns, and the values that
 /// Actual reads as a field or a parameter. `TransactionQueryOracleReplayTests` replays every one.
 enum TransactionQueryTextCases {
     static let ids = """
@@ -63,5 +63,11 @@ enum TransactionQueryTextCases {
         notes-doesnotcontain-escaped-colon notes-hastags-escaped-colon notes-hasanytag-escaped-colon
         notes-beside-category-and notes-beside-category-or notes-reference-beside-category-or
         notes-is-not-null-reference-beside-category-or notes-failing-beside-account-and notes-failing-beside-account-or
+        name-matches-field-payee-name name-matches-field-notes name-matches-field-imported-payee
+        name-matches-field-wrong-case name-matches-no-such-field name-matches-dollar-alone name-matches-parameter
+        name-matches-escaped-dollar name-matches-escaped-dollar-after-text name-matches-field-schedule-amount-op
+        name-matches-field-amount name-matches-account-field name-matches-account-official-name
+        name-matches-category-field name-matches-category-notes name-matches-group-field name-matches-group-notes
+        name-matches-group-parameter name-contains-escaped-dollar name-contains-field name-failing-beside-category-or
         """.split(whereSeparator: \.isWhitespace).map(String.init)
 }

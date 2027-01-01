@@ -88,8 +88,8 @@ enum SavedFilterConditionReading {
             self = .unreadable
             return
         }
-        guard Set(object.keys).isSubset(of: ["field", "op", "value", "type", "options"]),
-              let query = TransactionQueryCondition(savedRuleCondition: rule) else {
+        // Actual ignores any other key of the condition and of its options. They stay in the stored JSON.
+        guard let query = TransactionQueryCondition(savedRuleCondition: rule) else {
             self = .unsupported
             return
         }
