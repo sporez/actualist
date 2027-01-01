@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "977d23be352609d6c4014d5c9f8c87486d1227fd657ca34939b090b5492f3bdf"
+      "sha256": "4d3d9ceab1dfc0cd7f65fe13c448ac0e8e76c150fc56ee13544211f22ce0118f"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
@@ -50,13 +50,13 @@
     "clearance": 15,
     "groups": 23,
     "values": 32,
-    "text": 229,
-    "opened": 111,
+    "text": 233,
+    "opened": 112,
     "roundtrip": 15,
     "selection": 4,
     "uncategorized": 8
   },
-  "caseCount": 520,
+  "caseCount": 525,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
   "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
   "scope": "synthetic local data only; no server round trip",
@@ -199,8 +199,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "5c84ce1ce4c10cc8e3faa7645bf5c266b1accbde09369844c9cdc29569ab92ed",
-      "caseCount": 520,
+      "sha256": "767e9248b4accaa277d710b0c4fbf406e01278cc07632c61533fe6e3924ed3e2",
+      "caseCount": 525,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -583,6 +583,10 @@
         "name-matches-group-parameter",
         "name-contains-escaped-dollar",
         "name-contains-field",
+        "name-account-field-in-family",
+        "name-account-field-in-family-and-date",
+        "name-account-field-in-family-or-category",
+        "name-account-text-in-family",
         "name-failing-beside-category-or",
         "opened-date-range",
         "opened-date-range-extra-keys",
@@ -610,6 +614,7 @@
         "opened-extra-notes-option",
         "opened-extra-unknown-key",
         "opened-extra-wrong-type",
+        "opened-account-field-in-family",
         "opened-extra-unknown-key-or-date",
         "opened-notes-contains-empty-beside-valid-and",
         "opened-notes-contains-empty-alone-and",

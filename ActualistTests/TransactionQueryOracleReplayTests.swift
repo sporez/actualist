@@ -207,6 +207,7 @@ struct TransactionQueryOracleReplayTests {
         "opened-extra-notes-option",
         "opened-extra-unknown-key",
         "opened-extra-wrong-type",
+        "opened-account-field-in-family",
         "opened-extra-unknown-key-or-date",
     ]
 

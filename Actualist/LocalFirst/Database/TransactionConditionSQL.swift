@@ -8,7 +8,8 @@ enum TransactionConditionSQL {
     static func isParentSafe(_ condition: TransactionQueryCondition) -> Bool {
         switch condition {
         case .date, .period, .range(.date), .account, .accountOnBudget: true
-        case .name(let name): name.field == .account
+        // A pattern taken from another field of the row can differ between the lines of one family.
+        case .name(let name): if case .field? = name.operand { false } else { name.field == .account }
         case .amount, .range(.amount), .payee, .category, .categoryGroup, .notes, .flag, .transfer, .transferPayee: false
         }
     }

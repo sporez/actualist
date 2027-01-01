@@ -533,7 +533,7 @@
         "Actualist/Shared/ActualTextOperand.swift",
         "Actualist/Shared/String+ActualNormalisation.swift"
       ],
-      "notes": "520 cases (condition 62, family 7, saved filter 8, split modes 5, display 1, clearance 15, groups 23, values 32, text 229, opened 111, round trip 15, selection 4, uncategorized 8) from real Actual filter handlers and queries, and for the opened, selection and uncategorized cases Actual's mounted account page; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all of them. Date, amount, account, payee, category, category group, notes, cleared, reconciled and transfer conditions are covered, and the categories and groups the pickers offer."
+      "notes": "525 cases (condition 62, family 7, saved filter 8, split modes 5, display 1, clearance 15, groups 23, values 32, text 233, opened 112, round trip 15, selection 4, uncategorized 8) from real Actual filter handlers and queries, and for the opened, selection and uncategorized cases Actual's mounted account page; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all of them. Date, amount, account, payee, category, category group, notes, cleared, reconciled and transfer conditions are covered, and the categories and groups the pickers offer."
     },
     {
       "id": "transactions",

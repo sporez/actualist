@@ -18,6 +18,7 @@ struct SpendingHiddenNewTransactionsTests {
         INSERT INTO transactions (id, acct, date, amount, category, parent_id, isChild) VALUES
             ('family-food', 'savings', 20260630, -200, 'dining', 'family', 1),
             ('family-power', 'savings', 20260630, -300, 'utilities', 'family', 1);
+        UPDATE transactions SET notes = (SELECT name FROM accounts WHERE id = 'savings') WHERE id = 'family-food';
         INSERT INTO transactions (id, acct, date, amount, tombstone) VALUES ('gone', 'tracking', 20260701, -1, 1);
         INSERT INTO transactions (id, acct, date, amount, category)
             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
@@ -102,6 +103,11 @@ struct SpendingHiddenNewTransactionsTests {
         Hidden(query: .init(status: .uncategorized), expected: ["txn", "dinner", "off", "family", "old"]),
         // One split line is enough to put its family on the list.
         Hidden(query: .init(conditions: [category("utilities")]), expected: ["txn", "dinner", "off", "old"]),
+        // So is one whose own notes are the pattern for the account they share.
+        Hidden(
+            query: .init(conditions: [.name(.init(field: .account, operation: .matches, text: "$notes"))]),
+            expected: ["txn", "dinner", "off", "old"]
+        ),
         Hidden(
             query: .init(conditionsJoin: .or, conditions: [.accountOnBudget(false), category("dining")]),
             expected: ["txn", "old"]

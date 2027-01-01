@@ -416,6 +416,28 @@ const DELETED_ACCOUNT_WORLD = {
   updates: [['accounts', 'acct-gone', { tombstone: 1 }], ['accounts', 'acct-gone-off', { tombstone: 1 }]],
 };
 
+// Split families whose parent, one line, both or neither have notes that match their account's name.
+const ACCOUNT_TEXT_WORLD = {
+  accounts: [{ id: 'acct-text', name: 'Checking', offbudget: false }],
+  payees: [],
+  payeeMappings: [],
+  categories: [{ id: 'category-text', name: 'Food' }],
+  categoryMappings: [],
+  transactions: [
+    ['a-plain-match', { notes: 'Checking' }],
+    ['a-plain-other', { notes: 'Groceries' }],
+    ['a-line-parent', { amount: -300, isParent: true, notes: 'Groceries' }],
+    ['a-line-match', { isChild: true, parentID: 'a-line-parent', notes: 'Checking', category: 'category-text' }],
+    ['a-line-other', { amount: -200, isChild: true, parentID: 'a-line-parent', notes: 'Bread' }],
+    ['a-parent-match', { amount: -300, isParent: true, notes: 'Checking' }],
+    ['a-parent-line', { isChild: true, parentID: 'a-parent-match', notes: 'Milk' }],
+    ['a-parent-line-other', { amount: -200, isChild: true, parentID: 'a-parent-match', notes: 'Eggs' }],
+    ['a-neither-parent', { amount: -300, isParent: true, notes: 'Hardware' }],
+    ['a-neither-line', { isChild: true, parentID: 'a-neither-parent', notes: 'Nails' }],
+    ['a-neither-line-other', { amount: -200, isChild: true, parentID: 'a-neither-parent', notes: 'Paint' }],
+  ].map(([id, fields], index) => row(id, { account: 'acct-text', date: 20260901, sortOrder: 2000 - index * 100, ...fields })),
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -444,6 +466,7 @@ export const WORLDS = {
   notes: NOTES_WORLD,
   groups: GROUPS_WORLD,
   'deleted-account': DELETED_ACCOUNT_WORLD,
+  'account-text': ACCOUNT_TEXT_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -882,6 +905,12 @@ function nameTextCases() {
       textCase(`name-matches-${id}`, [idCondition(field, 'matches', pattern)], { creates: id === 'no-such-field' })),
     textCase('name-contains-escaped-dollar', [idCondition('payee', 'contains', 'cof\\$')]),
     textCase('name-contains-field', [idCondition('payee', 'contains', '$notes')]),
+    // A field that differs between the rows of one split family.
+    textCase('name-account-field-in-family', [idCondition('account', 'matches', '$notes')], { world: 'account-text' }),
+    textCase('name-account-field-in-family-and-date', [idCondition('account', 'matches', '$notes'), dateCondition('is', '2026-09-01')], { world: 'account-text' }),
+    textCase('name-account-field-in-family-or-category', [idCondition('account', 'matches', '$notes'), idCondition('category', 'is', 'category-text')],
+      { world: 'account-text', conditionsOp: 'or' }),
+    textCase('name-account-text-in-family', [idCondition('account', 'matches', '^Check')], { world: 'account-text' }),
     textCase('name-failing-beside-category-or', [food, idCondition('account', 'matches', '$nosuch')], { conditionsOp: 'or' }),
   ];
 }
@@ -890,11 +919,11 @@ function nameTextCases() {
 
 // `dropped` is the author's intent: whether the condition list holds one Actual cannot build. The
 // recorded compile errors have to agree. What the page then does is only ever recorded.
-function openedCase(id, conditions, conditionsOp, dropped) {
+function openedCase(id, conditions, conditionsOp, dropped, world = 'query') {
   return {
     id: `opened-${id}`, gate: 'Q4', family: 'opened', source: 'named',
     description: `the account page opens a stored filter: ${id.replaceAll('-', ' ')}`,
-    seed: null, oracleOnly: null, world: 'query', kind: 'opened', conditions, conditionsOp, dropped,
+    seed: null, oracleOnly: null, world, kind: 'opened', conditions, conditionsOp, dropped,
   };
 }
 
@@ -969,6 +998,7 @@ function openedCases() {
       [{ ...amountRangeCondition(0, 0, { outflow: true }), value: { ...extra, num1: 1500, num2: 3000 } }], 'and', false),
     openedCase('range-extra-keys-or-account', [dateRange({ ...extra, ...dates }), VALID_ACCOUNT], 'or', false),
     ...Object.entries(EXTRA_KEYS).map(([id, conditions]) => openedCase(`extra-${id}`, conditions, 'and', false)),
+    openedCase('account-field-in-family', [idCondition('account', 'matches', '$notes')], 'and', false, 'account-text'),
     openedCase('extra-unknown-key-or-date', [{ ...VALID_ACCOUNT, colour: 'red' }, dateCondition('lt', '2026-09-20', { note: 'x' })], 'or', false),
     ...Object.entries(INVALID_CONDITIONS).flatMap(([id, condition]) => ['and', 'or'].flatMap(op => [
       openedCase(`${id}-beside-valid-${op}`, [VALID_ACCOUNT, condition], op, true),

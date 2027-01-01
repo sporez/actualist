@@ -68,6 +68,8 @@ enum TransactionQueryTextCases {
         name-matches-escaped-dollar name-matches-escaped-dollar-after-text name-matches-field-schedule-amount-op
         name-matches-field-amount name-matches-account-field name-matches-account-official-name
         name-matches-category-field name-matches-category-notes name-matches-group-field name-matches-group-notes
-        name-matches-group-parameter name-contains-escaped-dollar name-contains-field name-failing-beside-category-or
+        name-matches-group-parameter name-contains-escaped-dollar name-contains-field name-account-field-in-family
+        name-account-field-in-family-and-date name-account-field-in-family-or-category name-account-text-in-family
+        name-failing-beside-category-or
         """.split(whereSeparator: \.isWhitespace).map(String.init)
 }
