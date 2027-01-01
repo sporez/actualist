@@ -476,9 +476,10 @@ struct SpendingDefaultFilterTests {
                 await model.selectFilter(.all, budgetID: "group-1", repository: state.transactionRepository)
             case .searchTypedAndCleared:
                 model.searchTextDidChange("rent", budgetID: "group-1", repository: state.transactionRepository)
-                model.clearSearch(budgetID: "group-1", repository: state.transactionRepository)
-                // The read this started must end before the store does.
-                await model.loadLocal(budgetID: "group-1", repository: state.transactionRepository)
+                // Clearing reads the list again, on a task of its own that must end before the store does.
+                let repository = StoreKeepingRepository(store)
+                model.clearSearch(budgetID: "group-1", repository: repository)
+                #expect(await repository.readEnded.wait(timeout: TestWait.defaultTimeout))
             case .savedFilter:
                 await model.selectSavedFilter(
                     .saved("other", [.accountOnBudget(false)]), budgetID: "group-1", repository: state.transactionRepository
@@ -512,5 +513,31 @@ struct SpendingDefaultFilterTests {
         await fixture.appear()
 
         #expect(model.activeSavedFilterID == "on-budget")
+    }
+}
+
+/// The store's own list reads, for a read a test starts and cannot await. The reading task holds this, and
+/// so the store, until its read is over, also when the test has ended by then.
+private final class StoreKeepingRepository: AccountTransactionsRecordingRepository {
+    /// Open once a read has returned or thrown. It does not use the store after that.
+    let readEnded = TestLatch()
+    private let store: LocalFirstActualStore
+
+    init(_ store: LocalFirstActualStore) {
+        self.store = store
+        super.init()
+    }
+
+    override func cachedTransactions(
+        budgetID: String, scope: TransactionQueryScope, query: TransactionFeedQuery
+    ) -> LoadedAccountTransactions? {
+        store.transactions.cachedTransactions(budgetID: budgetID, scope: scope, query: query)
+    }
+
+    override func refreshTransactions(
+        budgetID: String, scope: TransactionQueryScope, query: TransactionFeedQuery
+    ) async throws {
+        defer { readEnded.trip() }
+        try await store.transactions.refreshTransactions(budgetID: budgetID, scope: scope, query: query)
     }
 }
