@@ -1,10 +1,11 @@
 import Foundation
 import Observation
 
-/// A saved filter open in the filter editor.
+/// A saved filter open in the filter editor, or a new one that starts from its conditions.
 struct SavedTransactionFilterEdit: Identifiable {
     let filter: SavedTransactionFilter
     let workflow: TransactionFilterWorkflow
+    let isDuplicate: Bool
 
     var id: String { filter.id }
 }
@@ -21,6 +22,8 @@ final class SavedTransactionFiltersCoordinator {
     private var loadState: LoadState = .unread
     var isLoading: Bool { loadState != .finished }
     private(set) var filters: [SavedTransactionFilter] = []
+    /// Whether `filters` was ever read. Until then it says nothing about a filter.
+    private var hasReadFilters = false
     private(set) var isSaving = false
     private(set) var unavailableMessage: String?
     private(set) var errorMessage: String?
@@ -34,6 +37,7 @@ final class SavedTransactionFiltersCoordinator {
     private(set) var filterBeingRenamed: SavedTransactionFilter?
     var renameDraft = ""
     private(set) var filterBeingEdited: SavedTransactionFilterEdit?
+    var duplicateName = ""
     /// Names for the ids in the conditions; nil until loaded.
     private var names: RuleEditorOptions?
 
@@ -88,9 +92,20 @@ final class SavedTransactionFiltersCoordinator {
         )
     }
 
-    var hasCurrentConditions: Bool { savable?.conditions.isEmpty == false }
+    private var hasCurrentConditions: Bool { savable?.conditions.isEmpty == false }
 
-    var showsReplacementNotice: Bool { !shown().isEmpty }
+    /// Whether the list has conditions that are saved nowhere: a quick filter, conditions set by hand, or
+    /// those of a saved filter after a change. Otherwise the sheet shows only the saved filters.
+    var offersSaving: Bool {
+        guard hasCurrentConditions else { return false }
+        guard let id = shown().savedFilterID else { return true }
+        let saved = lookup(id)
+        if isLoading, case .unknown = saved { return false }
+        return shown().isUnsaved(comparedWith: saved)
+    }
+
+    /// Whether picking a saved filter drops something the list shows and no saved filter keeps.
+    var showsReplacementNotice: Bool { offersSaving || unsavableText != nil }
 
     var canSaveCurrentConditions: Bool {
         hasCurrentConditions && !isSaving
@@ -153,6 +168,7 @@ final class SavedTransactionFiltersCoordinator {
                 let names = await loadNames()
                 guard generation.isCurrent(request, requiringNotCancelled: true), loadRevision == revision else { return }
                 self.filters = filters.filter { !$0.tombstone }
+                hasReadFilters = true
                 unavailableMessage = nil
                 self.names = names
             case .unavailable(let message):
@@ -268,14 +284,26 @@ final class SavedTransactionFiltersCoordinator {
         return shown().isUnsaved(comparedWith: .live(filter)) ? "Filtering now (modified)" : "Filtering now"
     }
 
-    // MARK: - Edit
+    // MARK: - Edit and duplicate
 
     func beginEdit(_ filter: SavedTransactionFilter) {
+        openEditor(filter, isDuplicate: false)
+    }
+
+    /// Starts a new filter from a saved one, whatever the list shows. Nothing is written until
+    /// `confirmDuplicate`.
+    func beginDuplicate(_ filter: SavedTransactionFilter) {
+        duplicateName = ""
+        openEditor(filter, isDuplicate: true)
+    }
+
+    private func openEditor(_ filter: SavedTransactionFilter, isDuplicate: Bool) {
         guard filter.isSupported, let draft = TransactionFilterDraft(filter) else { return }
         errorMessage = nil
         filterBeingEdited = SavedTransactionFilterEdit(
             filter: filter,
-            workflow: TransactionFilterWorkflow(draft, currency: currency)
+            workflow: TransactionFilterWorkflow(draft, currency: currency),
+            isDuplicate: isDuplicate
         )
     }
 
@@ -294,6 +322,50 @@ final class SavedTransactionFiltersCoordinator {
         case .abandoned: break
         }
         return false
+    }
+
+    /// Creates a filter of its own. The list, the default and the filter it started from stay as they
+    /// are. A refusal shows in the editor, which stays open.
+    func confirmDuplicate(_ edit: SavedTransactionFilterEdit) async -> Bool {
+        guard !isSaving, let edited = edit.workflow.validatedConditions() else { return false }
+        let join = edit.workflow.conditionsJoin
+        if let saved = filter(saving: edited, join: join, first: edit.filter.id) {
+            let name = SavedTransactionFilterPresentation.name(of: saved)
+            edit.workflow.showSaveFailure(
+                "These conditions are already saved as “\(name)”. Change a condition to save a new filter."
+            )
+            return false
+        }
+        let draft = SavedTransactionFilterDraft(name: duplicateName, conditions: edited, join: join)
+        switch await write(fallback: "The filter was not saved. Try again.", {
+            try await repository.createSavedTransactionFilter(context: mutationContext, draft: draft)
+        }) {
+        case .saved: return true
+        case .refused(let message): edit.workflow.showSaveFailure(message)
+        case .abandoned: break
+        }
+        return false
+    }
+
+    /// The saved filter with the same conditions, `id` before any other. The check every new filter gets
+    /// misses lists and ranges, so it would save an unchanged copy. Conditions are compared as the editor
+    /// makes them, so one entered again by hand counts as the same. With a single condition, all and any
+    /// are the same.
+    private func filter(
+        saving conditions: [SavedFilterCondition], join: TransactionQueryJoin, first id: String
+    ) -> SavedTransactionFilter? {
+        func asMade(_ conditions: [SavedFilterCondition], _ join: TransactionQueryJoin) -> TransactionFilterDraft {
+            TransactionFilterDraft(
+                conditions: conditions.map { SavedFilterCondition($0.query) ?? $0 },
+                join: conditions.count == 1 ? .and : join
+            )
+        }
+        let draft = asMade(conditions, join)
+        let matches = filters.filter { filter in
+            guard let saved = TransactionFilterDraft(filter) else { return false }
+            return asMade(saved.conditions, saved.join).isSame(as: draft)
+        }
+        return matches.first { $0.id == id } ?? matches.first
     }
 
     // MARK: - Rename and delete
@@ -353,7 +425,7 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     private func lookup(_ id: String) -> SavedTransactionFilterLookup {
-        filters.first { $0.id == id }.map(SavedTransactionFilterLookup.live) ?? .missing
+        filters.first { $0.id == id }.map(SavedTransactionFilterLookup.live) ?? (hasReadFilters ? .missing : .unknown)
     }
 
     // MARK: - Writes
@@ -415,6 +487,7 @@ final class SavedTransactionFiltersCoordinator {
         if result.changed { mutationFeedback &+= 1 }
         if let refreshedFilters = result.filters {
             filters = refreshedFilters.filter { !$0.tombstone }
+            hasReadFilters = true
         }
         statusMessage = result.refreshPending && result.changed
             ? "Saved. Reopen this list to see the update."

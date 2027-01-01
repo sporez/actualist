@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum TransactionFilterFocus: Hashable {
+    case name
     case amount(TransactionFilterConditionDraft.ID)
     case endAmount(TransactionFilterConditionDraft.ID)
     case text(TransactionFilterConditionDraft.ID)

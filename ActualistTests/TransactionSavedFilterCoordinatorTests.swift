@@ -389,7 +389,85 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(try await database.pendingLocalSyncMessageCount() == 3)
     }
 
-    enum Save: CaseIterable, Sendable { case update, edit, create }
+    /// A copy starts from its row, not from what the list shows, and is saved only with other conditions.
+    /// The check for a new filter finds only the first of these three.
+    @Test(arguments: [
+        #"[{"field":"amount","op":"lt","type":"number","value":-10000}]"#,
+        #"[{"field":"category","kept":1,"op":"oneOf","type":"id","value":["groceries","dining"]}]"#,
+        #"[{"field":"amount","op":"isbetween","type":"number","value":{"num1":500,"num2":100}},{"field":"account","op":"oneOf","value":["b","a"]}]"#,
+    ])
+    func aDuplicateIsSavedOnlyOnceItsConditionsDiffer(_ stored: String) async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.filterSchema + "INSERT INTO transaction_filters VALUES ('row', 'Row', '\(stored)', 'and', 0);"
+        )
+        let store = bundle.store
+        let database = try #require(store.database)
+        var shown = TransactionFilterSelection()
+        shown.apply(TransactionFilterDraft(conditions: SavedFilterCondition.made([.payee(.equals("unsaved"))])))
+        let before = shown
+        let defaults = RecordingDefaultFilterStore()
+        let sheet = SavedTransactionFiltersCoordinator(
+            mutationContext: .init(budgetID: "group-1", generation: store.budgetSessionGeneration),
+            repository: store.savedFilters, filters: { shown }, defaultFilterStore: defaults,
+            onSaved: { shown.replace(with: .saved($0)) }, onApply: { _ in }
+        )
+        await sheet.load()
+        let row = try #require(sheet.filters.first)
+        let conditions = try #require(row.filterConditions)
+        let refusal = "These conditions are already saved as “Row”. Change a condition to save a new filter."
+
+        sheet.beginDuplicate(row)
+        let edit = try #require(sheet.filterBeingEdited)
+        #expect(edit.workflow.validatedConditions() == conditions && edit.workflow.conditionsJoin == .and)
+        sheet.duplicateName = "Copy"
+        #expect(await !sheet.confirmDuplicate(edit))
+        #expect(edit.workflow.validationMessage == refusal)
+        // Changed and put back, then entered again from nothing.
+        edit.workflow.drafts[3].identifier.toggle("p")
+        edit.workflow.drafts[3].identifier.toggle("p")
+        if conditions.count == 1 { edit.workflow.conditionsJoin = .or }
+        #expect(await !sheet.confirmDuplicate(edit))
+        #expect(edit.workflow.validationMessage == refusal)
+        let entered = edit.workflow.drafts
+        edit.workflow.resetDraft()
+        for index in entered.indices {
+            edit.workflow.drafts[index].amount = entered[index].amount
+            edit.workflow.drafts[index].identifier = entered[index].identifier
+        }
+        #expect(await !sheet.confirmDuplicate(edit))
+        #expect(edit.workflow.validationMessage == refusal && sheet.filterBeingEdited != nil)
+        sheet.endEdit()
+
+        sheet.beginDuplicate(row)
+        let changed = try #require(sheet.filterBeingEdited)
+        #expect(sheet.duplicateName.isEmpty)
+        if conditions.count == 1 {
+            changed.workflow.drafts[3].identifier.toggle("p")
+        } else {
+            changed.workflow.conditionsJoin = .or
+        }
+        for (name, message) in [("", "Enter a name for this saved filter."), ("Row", "There is already a saved filter named Row.")] {
+            sheet.duplicateName = name
+            #expect(await !sheet.confirmDuplicate(changed))
+            #expect(changed.workflow.validationMessage == message)
+        }
+        #expect(try await database.pendingLocalSyncMessageCount() == 0)
+        sheet.duplicateName = "Copy"
+        #expect(await sheet.confirmDuplicate(changed))
+
+        let copy = try #require(sheet.filters.first { $0.id != row.id })
+        #expect(sheet.filters.count == 2 && copy.name == "Copy")
+        #expect(copy.filterConditions?.map(\.stored).starts(with: conditions.map(\.stored)) == true)
+        #expect(copy.queryJoin == (conditions.count == 1 ? .and : .or))
+        #expect(copy.filterConditions?.count == (conditions.count == 1 ? 2 : conditions.count))
+        let original = try #require(sheet.filters.first { $0.id == row.id })
+        #expect(original.rawConditionsJSON == stored && original.name == "Row" && original.queryJoin == .and)
+        #expect(shown == before && defaults.writes.isEmpty)
+        // One new row: its name, conditions, join and live mark.
+        #expect(try await database.pendingLocalSyncMessageCount() == 4)
+    }
+
+    enum Save: CaseIterable, Sendable { case update, edit, create, duplicate }
 
     /// Committed, though the filters could not be read again: the copy the sheet still has is the old one.
     @Test(arguments: Save.allCases)
@@ -398,7 +476,7 @@ struct TransactionSavedFilterCoordinatorTests {
         repository.gate.release()
         repository.mutationResult = SavedTransactionFilterMutationResult(
             filters: nil, changed: true, appliedMessageCount: 2, refreshPending: true, sessionCurrent: true,
-            filterID: save == .create ? "new" : Self.existingFilter.id
+            filterID: save == .create || save == .duplicate ? "new" : Self.existingFilter.id
         )
         var shown = TransactionFilterSelection()
         shown.replace(with: .saved(Self.existingFilter))
@@ -421,6 +499,11 @@ struct TransactionSavedFilterCoordinatorTests {
             let edit = try #require(sheet.filterBeingEdited)
             edit.workflow.drafts[3].identifier.toggle("p")
             #expect(await sheet.confirmEdit(edit))
+        case .duplicate:
+            sheet.beginDuplicate(Self.existingFilter)
+            let edit = try #require(sheet.filterBeingEdited)
+            edit.workflow.drafts[3].identifier.toggle("p")
+            #expect(await sheet.confirmDuplicate(edit))
         case .create:
             sheet.nameDraft = "New"
             sheet.setsCreatedFilterAsDefault = true
@@ -455,16 +538,19 @@ struct TransactionSavedFilterCoordinatorTests {
         }
         let changed: [TransactionQueryCondition] = [.account(.equals("checking")), .payee(.equals("p"))]
 
-        // Unchanged, emptied, and not from a saved filter: nothing to update.
-        #expect(await coordinator([changed[0]], join: .and, active: "active").modifiedActiveFilter == nil)
-        #expect(await coordinator([], active: "active").modifiedActiveFilter == nil)
-        #expect(await coordinator(changed, active: nil).modifiedActiveFilter == nil)
+        // Unchanged, emptied, and not from a saved filter: nothing to update. Only the last can be saved.
+        let unchanged = await coordinator([changed[0]], join: .and, active: "active")
+        #expect(unchanged.modifiedActiveFilter == nil && !unchanged.offersSaving && !unchanged.showsReplacementNotice)
+        let emptied = await coordinator([], active: "active")
+        #expect(emptied.modifiedActiveFilter == nil && !emptied.offersSaving)
+        let custom = await coordinator(changed, active: nil)
+        #expect(custom.modifiedActiveFilter == nil && custom.offersSaving && custom.showsReplacementNotice)
 
         let modified = await coordinator(changed, active: "active")
-        #expect(modified.modifiedActiveFilter?.id == "active")
+        #expect(modified.modifiedActiveFilter?.id == "active" && modified.offersSaving)
         await modified.updateActiveFilter()
         #expect(modified.errorMessage == nil)
-        #expect(modified.modifiedActiveFilter == nil)
+        #expect(modified.modifiedActiveFilter == nil && !modified.offersSaving)
         let saved = try #require(modified.filters.first)
         #expect(modified.filters.count == 1)
         #expect(saved.name == "Active")
@@ -484,7 +570,7 @@ struct TransactionSavedFilterCoordinatorTests {
                 filters: { filters }, onApply: { _ in }
             )
             coordinator.nameDraft = "Uncategorized"
-            #expect(coordinator.unsavableText != nil && !coordinator.canSaveCurrentConditions)
+            #expect(coordinator.unsavableText != nil && !coordinator.offersSaving && !coordinator.canSaveCurrentConditions)
             #expect(coordinator.currentConditionTexts.isEmpty)
             await coordinator.saveCurrentConditions()
             #expect(coordinator.nameDraft == "Uncategorized" && coordinator.mutationFeedback == 0)
@@ -495,7 +581,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: SavedFilterRepositoryFake(result: .available([]), gate: SavedFilterTestGate()),
             filters: { filters }, onApply: { _ in }
         )
-        #expect(quick.unsavableText == nil && quick.currentConditionTexts.count == 2)
+        #expect(quick.unsavableText == nil && quick.offersSaving && quick.currentConditionTexts.count == 2)
     }
 
     @Test func cancelledSaveShowsNoMessageAndKeepsTheDraft() async {

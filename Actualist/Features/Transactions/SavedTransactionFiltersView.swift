@@ -14,7 +14,11 @@ struct SavedTransactionFiltersView: View {
                     subtitle: "Reuse filters for this transaction list."
                 )
                 if coordinator.unavailableMessage == nil {
-                    saveCurrentFilterCard
+                    if let reason = coordinator.unsavableText {
+                        unsavableFilterCard(reason)
+                    } else if coordinator.offersSaving {
+                        saveCurrentFilterCard
+                    }
                 }
                 if let message = coordinator.errorMessage {
                     Label(message, systemImage: "exclamationmark.circle")
@@ -41,7 +45,8 @@ struct SavedTransactionFiltersView: View {
                     ContentUnavailableView(
                         "No Saved Filters",
                         systemImage: "line.3.horizontal.decrease.circle",
-                        description: Text("Save this filter to use it again.")
+                        description: Text(coordinator.offersSaving
+                            ? "Save this filter to use it again." : "Set filters under More Filters to save them here.")
                     )
                 } else {
                     if coordinator.showsReplacementNotice {
@@ -56,7 +61,7 @@ struct SavedTransactionFiltersView: View {
             .onTapGesture { isNameFocused = false }
             .toolbar(.hidden, for: .navigationBar)
             .reviewSheetBottomBar {
-                if coordinator.unavailableMessage == nil {
+                if coordinator.unavailableMessage == nil, coordinator.offersSaving {
                     ReviewSheetSecondaryButton(title: "Done") {
                         dismiss()
                     }
@@ -65,7 +70,8 @@ struct SavedTransactionFiltersView: View {
                         isNameFocused = false
                         Task { await coordinator.saveCurrentConditions() }
                     } label: {
-                        Text(coordinator.isSaving ? "Saving…" : "Save Filter")
+                        Text(coordinator.isSaving ? "Saving…"
+                            : coordinator.modifiedActiveFilter == nil ? "Save Filter" : "Save As New")
                     }
                     .disabled(!coordinator.canSaveCurrentConditions)
                     .accessibilityIdentifier("saved-transaction-filter-save")
@@ -93,9 +99,7 @@ struct SavedTransactionFiltersView: View {
                 availableAccounts: appState.accountRepository
                     .accountDisplays(budgetID: coordinator.budgetID)
                     .map(\.account),
-                savedFilter: .init(name: edit.filter.name, isSaving: coordinator.isSaving) {
-                    await coordinator.confirmEdit(edit)
-                }
+                savedFilter: editorSave(edit)
             )
             .appSwitcherPrivacyProtected(using: appState)
         }
@@ -112,40 +116,68 @@ struct SavedTransactionFiltersView: View {
         }
     }
 
-    private var saveCurrentFilterCard: some View {
+    /// Writes an edit over the saved filter, or a duplicate as a filter of its own.
+    private func editorSave(_ edit: SavedTransactionFilterEdit) -> TransactionFilterSheet.SavedFilter {
+        guard edit.isDuplicate else {
+            return .init(title: "Edit Filter", subtitle: edit.filter.name, isSaving: coordinator.isSaving) {
+                await coordinator.confirmEdit(edit)
+            }
+        }
+        let name = SavedTransactionFilterPresentation.name(of: edit.filter)
+        return .init(
+            title: "Duplicate Filter",
+            subtitle: "Change the conditions of “\(name)” and name the new filter.",
+            newName: $coordinator.duplicateName,
+            isSaving: coordinator.isSaving
+        ) {
+            await coordinator.confirmDuplicate(edit)
+        }
+    }
+
+    private func cardTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.headline.weight(.bold))
+            .foregroundStyle(ActualistTheme.primaryText)
+    }
+
+    private func unsavableFilterCard(_ reason: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Current Filters")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(ActualistTheme.primaryText)
-            if coordinator.hasCurrentConditions {
-                conditionList(coordinator.currentConditionTexts, join: coordinator.currentJoinText)
-                if let filter = coordinator.modifiedActiveFilter {
-                    Button {
-                        isNameFocused = false
-                        Task { await coordinator.updateActiveFilter() }
-                    } label: {
-                        Text("Update \(SavedTransactionFilterPresentation.name(of: filter))")
-                            .reviewSheetActionLabel()
-                    }
-                    .buttonStyle(.glass)
-                    .disabled(coordinator.isSaving)
-                    .accessibilityIdentifier("saved-transaction-filter-update")
+            cardTitle("Current Filters")
+            Text(reason)
+                .font(.subheadline)
+                .foregroundStyle(ActualistTheme.secondaryText)
+        }
+        .actualistReviewCard()
+    }
+
+    /// Conditions that are saved nowhere. Those of a changed saved filter can go over it, or into a new one.
+    private var saveCurrentFilterCard: some View {
+        let modifiedName = coordinator.modifiedActiveFilter.map(SavedTransactionFilterPresentation.name(of:))
+        return VStack(alignment: .leading, spacing: 10) {
+            cardTitle(modifiedName.map { "\($0) (modified)" } ?? "Current Filters")
+            conditionList(coordinator.currentConditionTexts, join: coordinator.currentJoinText)
+            if let modifiedName {
+                Button {
+                    isNameFocused = false
+                    Task { await coordinator.updateActiveFilter() }
+                } label: {
+                    Text("Update \(modifiedName)")
+                        .reviewSheetActionLabel()
                 }
-                TextField("Filter name", text: $coordinator.nameDraft)
-                    .focused($isNameFocused)
-                    .submitLabel(.done)
-                    .reviewSheetFieldStyle()
-                    .accessibilityIdentifier("saved-transaction-filter-name")
-                if coordinator.offersDefaultFilter {
-                    Toggle("Set as default", isOn: $coordinator.setsCreatedFilterAsDefault)
-                        .font(.subheadline)
-                        .accessibilityHint("Spending opens with this filter")
-                        .accessibilityIdentifier("saved-transaction-filter-create-default")
-                }
-            } else {
-                Text(coordinator.unsavableText ?? "Set filters under More Filters to save them here.")
+                .buttonStyle(.glass)
+                .disabled(coordinator.isSaving)
+                .accessibilityIdentifier("saved-transaction-filter-update")
+            }
+            TextField(modifiedName == nil ? "Filter name" : "New filter name", text: $coordinator.nameDraft)
+                .focused($isNameFocused)
+                .submitLabel(.done)
+                .reviewSheetFieldStyle()
+                .accessibilityIdentifier("saved-transaction-filter-name")
+            if coordinator.offersDefaultFilter {
+                Toggle("Set as default", isOn: $coordinator.setsCreatedFilterAsDefault)
                     .font(.subheadline)
-                    .foregroundStyle(ActualistTheme.secondaryText)
+                    .accessibilityHint("Spending opens with this filter")
+                    .accessibilityIdentifier("saved-transaction-filter-create-default")
             }
         }
         .actualistReviewCard()
@@ -215,6 +247,10 @@ struct SavedTransactionFiltersView: View {
                         coordinator.beginEdit(filter)
                     }
                     Button("Rename", systemImage: "pencil") { coordinator.beginRename(filter) }
+                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                        isNameFocused = false
+                        coordinator.beginDuplicate(filter)
+                    }
                 }
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     coordinator.requestDelete(filter)

@@ -92,10 +92,18 @@ final class SpendingDefaultFilterUITests: XCTestCase {
     func testDefaultChosenFromTheMenuAppliesAtOnceAndGoesWithItsFilter() throws {
         var app = launchSpending(replaceDemo: true)
         openFilterMenu(in: app)
+        app.buttons["Uncategorized"].tap()
+        openSavedFilters(in: app)
+        XCTAssertTrue(app.staticTexts["Uncategorized can't be saved in a filter. Remove it in More Filters first."].exists)
+        assertNothingToSave(in: app)
+        attachAppScreenshot(named: "saved-filters-uncategorized-\(layoutName(in: app))", app: app)
+        closeSavedFilters(in: app)
+        openFilterMenu(in: app)
         app.buttons["Cleared"].tap()
         assertRows([Self.utilitiesRow], missing: [Self.diningRow], in: app)
+        // A quick filter can be saved, and becomes the default only when asked.
         openSavedFilters(in: app)
-        XCTAssertFalse(app.switches["saved-transaction-filter-create-default"].exists)
+        XCTAssertEqual(app.switches["saved-transaction-filter-create-default"].value as? String, "0")
         savedFilterAction("Set as Default", of: "Food and Dining", in: app, screenshot: "spending-default-menu")
         // One tap: the sheet closes and the list shows the default instead of the status.
         let closed = app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5)
@@ -110,17 +118,15 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         app = relaunchSpending(app)
         assertDefaultIsApplied(in: app)
 
-        // Leaving the sheet without saving keeps the default, and the switch starts off again.
+        // The list shows a filter as it is saved.
         openSavedFilters(in: app)
-        let toggle = app.switches["saved-transaction-filter-create-default"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        assertNothingToSave(in: app)
+        assertOriginalIsActiveDefault(in: app)
+        attachAppScreenshot(named: "saved-filters-unchanged-default-\(layoutName(in: app))", app: app)
+        duplicateFoodAndDining(in: app)
         closeSavedFilters(in: app)
+        assertDefaultIsApplied(in: app)
         openSavedFilters(in: app)
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        XCTAssertEqual(toggle.value as? String, "0")
-        XCTAssertTrue(savedFilter("Food and Dining", in: app).label.contains("Default filter"))
 
         savedFilterAction("Delete", of: "Food and Dining", in: app)
         let confirm = app.buttons["Delete Food and Dining"]
@@ -233,6 +239,58 @@ final class SpendingDefaultFilterUITests: XCTestCase {
         assertRows([Self.utilitiesRow, Self.diningRow], missing: [], in: app)
         openFilterMenu(in: app)
         XCTAssertFalse(restoreDefault(in: app).exists)
+    }
+
+    /// Cancelled, then refused while its conditions are the original's, then saved after a change.
+    private func duplicateFoodAndDining(in app: XCUIApplication) {
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saved-transaction-filter-apply-'"))
+        let save = app.buttons["transaction-filter-apply"]
+        savedFilterAction("Duplicate", of: "Food and Dining", in: app, screenshot: "saved-filters-duplicate-menu")
+        XCTAssertTrue(app.staticTexts["Duplicate Filter"].waitForExistence(timeout: 5))
+        app.buttons["transaction-filter-cancel"].tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 2)
+
+        savedFilterAction("Duplicate", of: "Food and Dining", in: app)
+        let name = app.textFields["transaction-filter-new-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Dining Copy")
+        attachAppScreenshot(named: "saved-filters-duplicate-editor-\(layoutName(in: app))", app: app)
+        save.tap()
+        let refusal = app.staticTexts[
+            "These conditions are already saved as “Food and Dining”. Change a condition to save a new filter."
+        ]
+        let isVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: refusal)
+        XCTAssertEqual(XCTWaiter.wait(for: [isVisible], timeout: 8), .completed, "The refusal is not in view")
+        XCTAssertTrue(save.isEnabled)
+        let transfer = app.segmentedControls["transaction-filter-flag-transfer"].buttons["No"]
+        XCTAssertTrue(transfer.scrollClearOfScreenEdges(in: app))
+        attachAppScreenshot(named: "saved-filters-duplicate-refused-\(layoutName(in: app))", app: app)
+        transfer.tap()
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+
+        let copy = savedFilter("Dining Copy", in: app)
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertFalse(copy.isSelected || copy.label.contains("Default filter"), copy.label)
+        assertOriginalIsActiveDefault(in: app)
+        attachAppScreenshot(named: "saved-filters-duplicate-saved-\(layoutName(in: app))", app: app)
+    }
+
+    private func assertNothingToSave(in app: XCUIApplication) {
+        XCTAssertFalse(app.textFields["saved-transaction-filter-name"].exists)
+        XCTAssertFalse(app.switches["saved-transaction-filter-create-default"].exists)
+        XCTAssertFalse(app.buttons["saved-transaction-filter-save"].exists)
+        XCTAssertFalse(app.buttons["saved-transaction-filter-update"].exists)
+    }
+
+    private func assertOriginalIsActiveDefault(in app: XCUIApplication) {
+        let original = savedFilter("Food and Dining", in: app)
+        XCTAssertTrue(original.isSelected)
+        XCTAssertTrue(original.label.contains("Default filter") && original.label.contains("Filtering now"), original.label)
+        XCTAssertFalse(original.label.contains("modified"), original.label)
     }
 
     // MARK: - Spending

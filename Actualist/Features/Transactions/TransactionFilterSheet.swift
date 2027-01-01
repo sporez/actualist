@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Edits the filters on a transaction list, or with `savedFilter` a saved one.
+/// Edits the filters on a transaction list, or with `savedFilter` a saved or a new one.
 struct TransactionFilterSheet: View {
     struct SavedFilter {
-        let name: String
+        let title: String
+        let subtitle: String
+        /// What a new filter is called. Nil for one that keeps its name.
+        var newName: Binding<String>?
         let isSaving: Bool
         /// Returns whether the filter was saved; a refusal shows in the sheet.
         let save: @MainActor () async -> Bool
@@ -13,6 +16,8 @@ struct TransactionFilterSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focus: TransactionFilterFocus?
+    /// Brings the message back into view when the same save is refused again.
+    @State private var refusedSaves = 0
     @Bindable var workflow: TransactionFilterWorkflow
     let budgetID: String
     let repository: any TransactionRepositoryProtocol
@@ -25,9 +30,16 @@ struct TransactionFilterSheet: View {
             ScrollViewReader { proxy in
                 ReviewSheetContent {
                     ReviewSheetHeader(
-                        title: savedFilter == nil ? "More Filters" : "Edit Filter",
-                        subtitle: savedFilter?.name ?? "Refine this transaction list."
+                        title: savedFilter?.title ?? "More Filters",
+                        subtitle: savedFilter?.subtitle ?? "Refine this transaction list."
                     )
+                    if let newName = savedFilter?.newName {
+                        TextField("Filter name", text: newName)
+                            .focused($focus, equals: .name)
+                            .submitLabel(.done)
+                            .reviewSheetFieldStyle()
+                            .accessibilityIdentifier("transaction-filter-new-name")
+                    }
                     Button("Reset Filters", systemImage: "arrow.counterclockwise") {
                         workflow.resetDraft()
                     }
@@ -57,6 +69,9 @@ struct TransactionFilterSheet: View {
                 // The message is below the conditions, out of sight when Apply is tapped further up.
                 .onChange(of: workflow.validationMessage) { _, message in
                     guard message != nil else { return }
+                    withAnimation { proxy.scrollTo(Self.validationMessageID, anchor: .bottom) }
+                }
+                .onChange(of: refusedSaves) {
                     withAnimation { proxy.scrollTo(Self.validationMessageID, anchor: .bottom) }
                 }
             }
@@ -100,7 +115,7 @@ struct TransactionFilterSheet: View {
             if workflow.apply() { dismiss() }
             return
         }
-        Task { if await savedFilter.save() { dismiss() } }
+        Task { if await savedFilter.save() { dismiss() } else { refusedSaves += 1 } }
     }
 
     /// The Uncategorized list as the scope of the conditions. A saved filter has none.
