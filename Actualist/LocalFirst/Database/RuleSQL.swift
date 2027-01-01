@@ -7,24 +7,7 @@ enum RuleSQL {
         let categories = try CategorySQL.fetchCategories(in: database)
         let payees = try PayeeSQL.fetchPayees(in: database)
         let accountNames = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
-        let categoryGroups = try database.queue.read { db -> [RuleEditorChoice] in
-            guard try database.tableExists("category_groups", db: db) else { return [] }
-            let columns = try database.columnSet(for: "category_groups", db: db)
-            guard columns.contains("id"), columns.contains("name") else { return [] }
-            let order = ActualSortOrder.byName(columns: columns)
-            return try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT id, name
-                    FROM category_groups
-                    WHERE \(database.predicateForLiveRows(columns: columns))
-                    ORDER BY \(order)
-                    """
-            ).compactMap { row in
-                guard let id = row["id"] as String? else { return nil }
-                return RuleEditorChoice(id: id, name: row["name"] ?? "")
-            }
-        }
+        let categoryGroups = try CategoryGroupSQL.fetchCategoryGroups(in: database)
         return RuleEditorOptions(
             accounts: accounts.map { RuleEditorChoice(id: $0.id, name: $0.name) },
             categories: categories.compactMap { category in
@@ -32,7 +15,7 @@ enum RuleSQL {
                     RuleEditorChoice(id: $0, name: category.name.actualistCategoryNameParts.name)
                 }
             },
-            categoryGroups: categoryGroups,
+            categoryGroups: categoryGroups.map { RuleEditorChoice(id: $0.id, name: $0.name) },
             payees: payees.compactMap { payee in
                 guard let id = payee.id,
                       let name = PayeeDisplayName.resolve(

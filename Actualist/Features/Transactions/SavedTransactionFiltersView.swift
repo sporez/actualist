@@ -89,6 +89,7 @@ struct SavedTransactionFiltersView: View {
                 workflow: edit.workflow,
                 budgetID: coordinator.budgetID,
                 repository: appState.transactionRepository,
+                categoryRepository: appState.localFirstStore.categoryLifecycle,
                 availableAccounts: appState.accountRepository
                     .accountDisplays(budgetID: coordinator.budgetID)
                     .map(\.account),

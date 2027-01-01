@@ -142,6 +142,20 @@ enum TransactionQueryOracleReplay {
         return .object(["buildsEveryCondition": flag(!isUnreadable), "result": result])
     }
 
+    static func categoryChoices(
+        world: [String: Any], budgetType: String?, makeDirectory: () throws -> URL
+    ) async throws -> CategoryChoices {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let session = try await open(world: world, filters: [], directory: makeDirectory())
+        if let budgetType {
+            try await session.queue.write { db in
+                try db.execute(sql: "INSERT OR REPLACE INTO preferences (id, value) VALUES ('budgetType', ?)", arguments: [budgetType])
+            }
+        }
+        return try await CategoryGroupSQL.fetchCategoryChoices(in: session.database)
+    }
+
     // MARK: - Text conditions
 
     /// What a list whose query fails shows. Never the same as an empty list.

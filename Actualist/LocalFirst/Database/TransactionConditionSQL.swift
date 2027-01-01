@@ -9,7 +9,7 @@ enum TransactionConditionSQL {
         switch condition {
         case .date, .period, .range(.date), .account, .accountOnBudget: true
         case .name(let name): name.field == .account
-        case .amount, .range(.amount), .payee, .category, .notes, .flag, .transfer, .transferPayee: false
+        case .amount, .range(.amount), .payee, .category, .categoryGroup, .notes, .flag, .transfer, .transferPayee: false
         }
     }
 
@@ -39,6 +39,7 @@ enum TransactionConditionSQL {
             case .account: split.qualifiedAccount
             case .payee: joins.livePayee
             case .category: split.effectiveCategory(category: joins.liveCategory)
+            case .categoryGroup: try ActualTextFieldSQL.liveCategoryGroup(split: split, joins: joins, in: database, db: db)
             }
             return try namePredicate(name, expression: expression, arguments: &arguments, in: database, db: db)
         case .notes(let notes):
@@ -63,6 +64,9 @@ enum TransactionConditionSQL {
                 expression: category,
                 arguments: &arguments
             )
+        case .categoryGroup(let ids):
+            let group = try ActualTextFieldSQL.liveCategoryGroup(split: split, joins: joins, in: database, db: db)
+            return idPredicate(ids, expression: group, arguments: &arguments)
         case .flag(let flag, let isSet):
             // Actual compares the column without a null check, so a missing value matches neither.
             let column = flag == .cleared ? split.qualifiedCleared : split.qualifiedReconciled
@@ -164,7 +168,7 @@ enum TransactionConditionSQL {
         return "(\(sign)\(compared) \(comparison) ?)"
     }
 
-    /// Actual joins the live account, payee or category and tests its name; a row without one reads
+    /// Actual joins the live account, payee, category or group and tests its name; a row without one reads
     /// as empty text, and passes `doesNotContain`. The names are tested here and matched by id,
     /// because SQLite has neither Actual's normalisation nor its regular expressions.
     private static func namePredicate(
@@ -178,6 +182,7 @@ enum TransactionConditionSQL {
         case .account: try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
         case .payee: try PayeeSQL.listedPayeeNames(in: database, db: db)
         case .category: try EntityNameMapSQL.names(table: "categories", liveOnly: true, in: database, db: db)
+        case .categoryGroup: try EntityNameMapSQL.names(table: "category_groups", liveOnly: true, in: database, db: db)
         }
         let matcher = ActualNameMatcher(
             condition.operation == .matches ? .pattern(condition.text) : .containing(condition.text)

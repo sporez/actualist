@@ -335,6 +335,9 @@ async function runCase(planCase) {
       compiled,
       ...(await familyResults(compiled.filters, planCase.conditionsOp === 'or' ? '$or' : '$and')),
     });
+  } else if (planCase.kind === 'choices') {
+    const { grouped, list } = await runHandler(handlers['get-categories'], undefined, { name: 'get-categories' });
+    Object.assign(record, { categoryIDs: list.map(({ id }) => id).sort(), groupIDs: grouped.map(({ id }) => id).sort() });
   } else if (planCase.kind === 'text') {
     const compiled = await compileConditions(planCase.conditions);
     let result = { physical: null, grouped: null };

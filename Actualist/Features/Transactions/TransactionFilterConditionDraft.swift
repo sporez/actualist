@@ -6,11 +6,15 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
     case account
     case payee
     case category
+    case categoryGroup = "category_group"
     case notes
     case cleared
     case reconciled
+    case transfer
 
-    var title: String { rawValue.capitalized }
+    var title: String { self == .categoryGroup ? "Category group" : rawValue.capitalized }
+    /// The title inside a sentence.
+    var name: String { title.lowercased() }
 
     var symbol: String {
         switch self {
@@ -19,9 +23,11 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
         case .account: "building.2"
         case .payee: "person.crop.circle"
         case .category: "square.grid.2x2"
+        case .categoryGroup: "folder"
         case .notes: "note.text"
         case .cleared: "checkmark.circle"
         case .reconciled: "lock"
+        case .transfer: "arrow.left.arrow.right"
         }
     }
 }
@@ -36,9 +42,10 @@ enum TransactionFilterDraftError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .chooseOne(let field): "Choose one \(field.rawValue) for this condition."
+        case .chooseOne(let field): "Choose one \(field.name) for this condition."
         case .nullRequiresScalar(.payee): "Use “Is” or “Is not” to filter transactions with no payee."
         case .nullRequiresScalar(.category): "Use “Is” or “Is not” to filter uncategorized transactions."
+        case .nullRequiresScalar(.categoryGroup): "Use “Is” or “Is not” to filter transactions with no category group."
         case .nullRequiresScalar: "You cannot filter for transactions with no account."
         case .invalidDate: "Choose a valid date."
         case .missingAmount: "Enter an amount."
@@ -93,6 +100,10 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
             guard let identifier = TransactionFilterIdentifierDraft(ids) else { return nil }
             self.init(field: .category)
             self.identifier = identifier
+        case .categoryGroup(let ids):
+            guard let identifier = TransactionFilterIdentifierDraft(ids) else { return nil }
+            self.init(field: .categoryGroup)
+            self.identifier = identifier
         case .name(let name):
             guard let field = TransactionFilterField(rawValue: name.field.rawValue),
                   let identifier = TransactionFilterIdentifierDraft(name) else { return nil }
@@ -108,7 +119,10 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
             guard let field = TransactionFilterField(rawValue: flag.rawValue) else { return nil }
             self.init(field: field)
             self.flag = isSet
-        case .transfer, .transferPayee:
+        case .transfer(let isTransfer):
+            self.init(field: .transfer)
+            flag = isTransfer
+        case .transferPayee:
             return nil
         }
     }
@@ -124,10 +138,11 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
         switch field {
         case .date: try date.condition()
         case .amount: try amount.condition(currency: currency)
-        case .account, .payee, .category: try identifier.condition(field: field)
+        case .account, .payee, .category, .categoryGroup: try identifier.condition(field: field)
         case .notes: notes.condition.map { .notes($0) }
         case .cleared: flag.map { .flag(.cleared, $0) }
         case .reconciled: flag.map { .flag(.reconciled, $0) }
+        case .transfer: flag.map { .transfer($0) }
         }
     }
 }
@@ -361,7 +376,7 @@ struct TransactionFilterAmountDraft: Hashable {
     }
 }
 
-/// An account, payee or category condition: chosen entries, a text compared with the name, or
+/// An account, payee, category or category group condition: chosen entries, a text compared with the name, or
 /// whether the account is on budget. Each keeps its value while another operator is tried.
 struct TransactionFilterIdentifierDraft: Hashable {
     enum Operation: String, CaseIterable, Hashable {
@@ -388,7 +403,7 @@ struct TransactionFilterIdentifierDraft: Hashable {
 
     var operation: Operation = .isOneOf
     var selectedIDs: Set<String> = []
-    /// "No payee" or "No category".
+    /// "No payee", "No category" or "No category group".
     private(set) var includesNull = false
     var text = ""
 
@@ -437,7 +452,8 @@ struct TransactionFilterIdentifierDraft: Hashable {
         case .account: return .account(ids)
         case .payee: return .payee(ids)
         case .category: return .category(ids)
-        case .date, .amount, .notes, .cleared, .reconciled: return nil
+        case .categoryGroup: return .categoryGroup(ids)
+        case .date, .amount, .notes, .cleared, .reconciled, .transfer: return nil
         }
     }
 }

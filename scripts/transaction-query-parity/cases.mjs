@@ -336,6 +336,63 @@ const NOTES_WORLD = {
   },
 };
 
+// An expense, an income, a hidden and a deleted group, a merged and a deleted category, and the three
+// kinds of transfer row: linked, linked on one side, and only a transfer payee.
+const GROUPS_WORLD = {
+  accounts: [
+    { id: 'acct-groups', name: 'Checking', offbudget: false },
+    { id: 'acct-groups-other', name: 'Savings', offbudget: false },
+  ],
+  payees: [{ id: 'payee-groups-transfer', name: '', transferAccount: 'acct-groups-other' }, { id: 'payee-groups-shop', name: 'Shop' }],
+  payeeMappings: [],
+  categories: [
+    { id: 'category-groups-food', name: 'Food' },
+    { id: 'category-groups-rent', name: 'Rent' },
+    { id: 'category-groups-pay', name: 'Pay' },
+    { id: 'category-groups-old', name: 'Old hobby' },
+    { id: 'category-groups-orphan', name: 'Orphan' },
+    { id: 'category-groups-deleted', name: 'Deleted category', tombstone: true },
+  ],
+  categoryMappings: [{ id: 'category-groups-merged', targetID: 'category-groups-food' }],
+  transactions: [
+    ['g-food', { category: 'category-groups-food', payee: 'payee-groups-shop' }],
+    ['g-merged', { category: 'category-groups-merged' }],
+    ['g-rent', { category: 'category-groups-rent' }],
+    ['g-pay', { amount: 5000, category: 'category-groups-pay' }],
+    ['g-hidden', { category: 'category-groups-old' }],
+    ['g-deleted-group', { category: 'category-groups-orphan' }],
+    ['g-deleted-category', { category: 'category-groups-deleted' }],
+    ['g-none', { payee: 'payee-groups-shop' }],
+    ['g-parent', { amount: -300, isParent: true, category: 'category-groups-food' }],
+    ['g-child-food', { isChild: true, parentID: 'g-parent', category: 'category-groups-food' }],
+    ['g-child-pay', { amount: -200, isChild: true, parentID: 'g-parent', category: 'category-groups-pay' }],
+    ['g-transfer-out', { payee: 'payee-groups-transfer', transferID: 'g-transfer-in' }],
+    ['g-transfer-in', { account: 'acct-groups-other', amount: 100, transferID: 'g-transfer-out' }],
+    ['g-transfer-half', { transferID: 'g-gone' }],
+    ['g-transfer-payee-only', { payee: 'payee-groups-transfer' }],
+    ['g-transfer-parent', { amount: -300, isParent: true }],
+    ['g-transfer-child', { isChild: true, parentID: 'g-transfer-parent', payee: 'payee-groups-transfer', transferID: 'g-elsewhere' }],
+    ['g-transfer-sibling', { amount: -200, isChild: true, parentID: 'g-transfer-parent', category: 'category-groups-rent' }],
+    ['g-deleted', { category: 'category-groups-food', transferID: 'g-gone', tombstone: true }],
+  ].map(([id, fields], index) => row(id, { account: 'acct-groups', date: 20260901, notes: id, sortOrder: 2000 - index * 100, ...fields })),
+  rows: {
+    category_groups: [
+      { id: 'group-expense', name: 'Caf\u00e9 & Food', is_income: 0, sort_order: 1, hidden: 0, tombstone: 0 },
+      { id: 'group-income', name: 'Income', is_income: 1, sort_order: 2, hidden: 0, tombstone: 0 },
+      { id: 'group-hidden', name: 'Hidden things', is_income: 0, sort_order: 3, hidden: 1, tombstone: 0 },
+      { id: 'group-deleted', name: 'Deleted things', is_income: 0, sort_order: 4, hidden: 0, tombstone: 1 },
+    ],
+  },
+  updates: [
+    ['categories', 'category-groups-food', { cat_group: 'group-expense' }],
+    ['categories', 'category-groups-rent', { cat_group: 'category-group', hidden: 1 }],
+    ['categories', 'category-groups-pay', { cat_group: 'group-income', is_income: 1 }],
+    ['categories', 'category-groups-old', { cat_group: 'group-hidden', hidden: 1 }],
+    ['categories', 'category-groups-orphan', { cat_group: 'group-deleted' }],
+    ['categories', 'category-groups-deleted', { cat_group: 'group-expense' }],
+  ],
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -362,6 +419,7 @@ export const WORLDS = {
   clearance: CLEARANCE_WORLD,
   uncategorized: UNCATEGORIZED_WORLD,
   notes: NOTES_WORLD,
+  groups: GROUPS_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -620,6 +678,50 @@ function clearanceCases() {
   ];
 }
 
+// ---------------------------------------------------------------- transfer and category group
+
+function groupCases() {
+  const group = (op, value) => idCondition('category_group', op, value);
+  const single = (id, condition) => ({
+    ...conditionCase(`group-${id}`, `${condition.field} ${condition.op} ${JSON.stringify(condition.value)}`, condition, null, 'groups'),
+    family: 'groups',
+  });
+  const several = (id, conditions, conditionsOp) => ({
+    id: `group-${id}`, gate: 'Q1', family: 'groups', source: 'named',
+    description: conditions.map(({ field, op, value }) => `${field} ${op} ${JSON.stringify(value)}`).join(` ${conditionsOp} `),
+    seed: null, oracleOnly: null, world: 'groups', kind: 'conditions', conditions, conditionsOp,
+  });
+  return [
+    single('transfer-yes', flag('transfer', true)),
+    single('transfer-no', flag('transfer', false)),
+    single('payee-is-transfer-payee', idCondition('payee', 'is', 'payee-groups-transfer')),
+    single('is-expense', group('is', 'group-expense')),
+    single('is-income', group('is', 'group-income')),
+    single('is-hidden', group('is', 'group-hidden')),
+    single('is-deleted', group('is', 'group-deleted')),
+    single('is-nothing', group('is', null)),
+    single('is-not-expense', group('isNot', 'group-expense')),
+    single('is-not-deleted', group('isNot', 'group-deleted')),
+    single('is-not-nothing', group('isNot', null)),
+    single('one-of', group('oneOf', ['group-expense', 'group-hidden'])),
+    single('one-of-deleted', group('oneOf', ['group-deleted', 'group-income'])),
+    single('one-of-none', group('oneOf', [])),
+    single('not-one-of', group('notOneOf', ['group-expense', 'group-income'])),
+    single('contains', group('contains', 'cafe')),
+    single('does-not-contain', group('doesNotContain', 'things')),
+    single('matches', group('matches', '^(Income|Hidden)')),
+    single('matches-empty', group('matches', '^$')),
+    several('transfer-no-and-nothing', [flag('transfer', false), group('is', null)], 'and'),
+    several('transfer-yes-or-income', [flag('transfer', true), group('is', 'group-income')], 'or'),
+    several('category-nothing-or-hidden', [idCondition('category', 'is', null), group('is', 'group-hidden')], 'or'),
+    // What the web's category and group pickers are filled from.
+    {
+      id: 'group-choices', gate: 'Q1', family: 'groups', source: 'named', description: 'the live categories and groups a picker offers',
+      seed: null, oracleOnly: null, world: 'groups', kind: 'choices',
+    },
+  ];
+}
+
 // ---------------------------------------------------------------- notes and tags
 
 // Every text field a value can name with `$`, by the pinned schema's table fields and references. In
@@ -785,6 +887,12 @@ function roundTripCases() {
       [account('acct-on-2'), account('acct-on-2')], [account('acct-on-2'), account('acct-on-1')], 'or'),
     roundTripCase('date-range-second-bound', 'query', [dateRange('2026-09-19')], [dateRange('2026-09-21')]),
     roundTripCase('amount-range-first-bound', 'query', [amountRange(-1500)], [amountRange(-500)]),
+    roundTripCase('group-changed-beside-transfer', 'groups',
+      [flag('transfer', false), idCondition('category_group', 'is', 'group-expense')],
+      [flag('transfer', false), idCondition('category_group', 'is', 'group-hidden')]),
+    roundTripCase('transfer-to-yes', 'groups',
+      [idCondition('category_group', 'notOneOf', ['group-income']), flag('transfer', false)],
+      [idCondition('category_group', 'notOneOf', ['group-income']), flag('transfer', true)]),
     roundTripCase('notes-reference-kept', 'notes',
       [notesCondition('is', '$Imported_Payee'), flag('cleared', true)], [notesCondition('is', '$Imported_Payee'), flag('cleared', false)]),
     roundTripCase('notes-text-changed', 'notes', [notesCondition('contains', 'coffee')], [notesCondition('contains', 'bean')]),
@@ -845,12 +953,12 @@ function uncategorizedCases() {
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'groups', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
 
 export function buildPlan() {
   const cases = [
     ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
-    ...clearanceCases(), ...textCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
+    ...clearanceCases(), ...groupCases(), ...textCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
   ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }
@@ -907,6 +1015,9 @@ export function expectationFailures(record, planCase) {
     if (filter.outcome !== 'created') failures.push(`filter-create ${filter.outcome}: ${filter.error}`);
     else if (JSON.stringify(filter.row?.conditions) !== JSON.stringify([planCase.condition])) failures.push('stored conditions differ from the authored condition');
     if (!filter.messages.every(message => message.dataset === 'transaction_filters')) failures.push('filter-create touched another dataset');
+  }
+  if (planCase.kind === 'choices') {
+    if (!Array.isArray(record.categoryIDs) || !Array.isArray(record.groupIDs)) failures.push('no categories or groups were recorded');
   }
   if (planCase.kind === 'text') {
     if (record.compiled.errors.length > 0) failures.push(`compile errors: ${JSON.stringify(record.compiled.errors)}`);

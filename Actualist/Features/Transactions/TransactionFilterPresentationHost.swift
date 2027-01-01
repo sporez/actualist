@@ -46,6 +46,7 @@ struct TransactionFilterPresentationHost: ViewModifier {
                         workflow: presentation.workflow,
                         budgetID: budgetID,
                         repository: appState.transactionRepository,
+                        categoryRepository: appState.localFirstStore.categoryLifecycle,
                         availableAccounts: appState.accountRepository
                             .accountDisplays(budgetID: budgetID)
                             .map(\.account)

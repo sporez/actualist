@@ -26,9 +26,11 @@ enum ActualTextFieldSQL {
         case .payee(let link):
             return try payeeName(payeeID(link, read, in: database, db: db), in: database, db: db)
         case .category:
-            return try value(of: column, in: "categories", id: read.category, database: database, db: db)
+            return try value(
+                of: column, in: "categories", id: split.effectiveCategory(category: joins.liveCategory), database: database, db: db
+            )
         case .categoryGroup:
-            let group = try categoryGroupID(read, in: database, db: db)
+            let group = try storedCategoryGroup(split: split, joins: joins, in: database, db: db)
             return try value(of: column, in: "category_groups", id: group, database: database, db: db)
         case .schedule:
             if field.column == .amountOperation {
@@ -46,8 +48,14 @@ enum ActualTextFieldSQL {
     private struct Read {
         let split: TransactionSplitQueryExpressions
         let joins: TransactionReadJoins
+    }
 
-        var category: String { split.effectiveCategory(category: joins.liveCategory) }
+    /// Actual's `category.group`: the live group of the row's live category. A split parent has none.
+    static func liveCategoryGroup(
+        split: TransactionSplitQueryExpressions, joins: TransactionReadJoins, in database: isolated BudgetDatabase, db: Database
+    ) throws -> String {
+        let group = try storedCategoryGroup(split: split, joins: joins, in: database, db: db)
+        return try value(of: "id", in: "category_groups", id: group, database: database, db: db)
     }
 
     private static func transactionColumn(
@@ -75,10 +83,14 @@ enum ActualTextFieldSQL {
         return "(SELECT named.\(database.quotedIdentifier(column)) FROM \(table) named WHERE named.id = \(id) AND \(live))"
     }
 
-    private static func categoryGroupID(_ read: Read, in database: isolated BudgetDatabase, db: Database) throws -> String {
+    private static func storedCategoryGroup(
+        split: TransactionSplitQueryExpressions, joins: TransactionReadJoins, in database: isolated BudgetDatabase, db: Database
+    ) throws -> String {
         guard try database.tableExists("categories", db: db),
               let group = CategoryColumns.group(in: try database.columnSet(for: "categories", db: db)) else { return "NULL" }
-        return try value(of: group, in: "categories", id: read.category, database: database, db: db)
+        return try value(
+            of: group, in: "categories", id: split.effectiveCategory(category: joins.liveCategory), database: database, db: db
+        )
     }
 
     // MARK: - Accounts and payees

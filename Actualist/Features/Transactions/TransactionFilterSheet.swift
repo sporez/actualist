@@ -16,6 +16,7 @@ struct TransactionFilterSheet: View {
     @Bindable var workflow: TransactionFilterWorkflow
     let budgetID: String
     let repository: any TransactionRepositoryProtocol
+    let categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol
     let availableAccounts: [ActualAccount]
     var savedFilter: SavedFilter?
 
@@ -82,6 +83,7 @@ struct TransactionFilterSheet: View {
             await workflow.loadOptions(
                 budgetID: budgetID,
                 repository: repository,
+                categoryRepository: categoryRepository,
                 availableAccounts: availableAccounts
             ).value
         }
@@ -185,6 +187,7 @@ struct TransactionFilterSheet: View {
                     workflow.loadOptions(
                         budgetID: budgetID,
                         repository: repository,
+                        categoryRepository: categoryRepository,
                         availableAccounts: availableAccounts
                     )
                 }

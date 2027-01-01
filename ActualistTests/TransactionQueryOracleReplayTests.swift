@@ -99,6 +99,28 @@ struct TransactionQueryOracleReplayTests {
         "clearance-date-and-cleared-yes",
         "clearance-date-or-cleared-no",
         "clearance-date-and-reconciled-no",
+        "group-transfer-yes",
+        "group-transfer-no",
+        "group-payee-is-transfer-payee",
+        "group-is-expense",
+        "group-is-income",
+        "group-is-hidden",
+        "group-is-deleted",
+        "group-is-nothing",
+        "group-is-not-expense",
+        "group-is-not-deleted",
+        "group-is-not-nothing",
+        "group-one-of",
+        "group-one-of-deleted",
+        "group-one-of-none",
+        "group-not-one-of",
+        "group-contains",
+        "group-does-not-contain",
+        "group-matches",
+        "group-matches-empty",
+        "group-transfer-no-and-nothing",
+        "group-transfer-yes-or-income",
+        "group-category-nothing-or-hidden",
     ]
 
     nonisolated private static let savedFilterCaseIDs = [
@@ -119,6 +141,8 @@ struct TransactionQueryOracleReplayTests {
         "flag-disagreement-parent-id-without-is-child",
         "default-order",
     ]
+
+    nonisolated private static let choicesCaseID = "group-choices"
 
     nonisolated private static let displayCaseIDs = [
         "display-deleted-payee",
@@ -243,6 +267,10 @@ struct TransactionQueryOracleReplayTests {
             workflow.drafts[try Self.index(0, in: workflow)].date.endDate = try #require(TransactionFilterDateDraft.date(from: day))
         },
         "roundtrip-amount-range-first-bound": { $0.drafts[try Self.index(0, in: $0)].amount.text = "-5.00" },
+        "roundtrip-group-changed-beside-transfer": {
+            $0.drafts[try Self.index(0, in: $0)].identifier.selectedIDs = ["group-hidden"]
+        },
+        "roundtrip-transfer-to-yes": { $0.drafts[try Self.index(1, in: $0)].flag = true },
         "roundtrip-notes-reference-kept": { $0.drafts[try Self.index(1, in: $0)].flag = false },
         "roundtrip-notes-text-changed": { $0.drafts[try Self.index(0, in: $0)].notes.text = "bean" },
         "roundtrip-notes-add-tags": { workflow in
@@ -259,6 +287,8 @@ struct TransactionQueryOracleReplayTests {
         "roundtrip-second-duplicate-changed",
         "roundtrip-date-range-second-bound",
         "roundtrip-amount-range-first-bound",
+        "roundtrip-group-changed-beside-transfer",
+        "roundtrip-transfer-to-yes",
         "roundtrip-notes-reference-kept",
         "roundtrip-notes-text-changed",
         "roundtrip-notes-add-tags",
@@ -291,7 +321,7 @@ struct TransactionQueryOracleReplayTests {
     private static var replayedCaseIDs: [String] {
         queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs + openedRangeCaseIDs
             + TransactionQueryTextCases.ids + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
-            + selectionCaseIDs + uncategorizedCaseIDs
+            + selectionCaseIDs + uncategorizedCaseIDs + [choicesCaseID]
     }
 
     @Test func fixtureMatchesThePinnedOracle() throws {
@@ -359,6 +389,17 @@ struct TransactionQueryOracleReplayTests {
     func replaysOpenedFilterCase(caseID: String) async throws {
         let (expected, actual) = try await Self.opened(caseID)
         Self.assertReplay(caseID, expected: expected, actual: actual)
+    }
+
+    /// The pickers of More Filters offer what the web's do, whichever kind of budget it is.
+    @Test(arguments: [nil, "envelope", "tracking"])
+    func offersTheSameCategoriesAndGroups(budgetType: String?) async throws {
+        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "groupIDs").entry(Self.choicesCaseID)
+        let choices = try await TransactionQueryOracleReplay.categoryChoices(
+            world: Self.world(named: OracleJSON.string(entry, "world")), budgetType: budgetType, makeDirectory: Self.makeDirectory
+        )
+        #expect(choices.groups.map(\.id).sorted() == entry["groupIDs"] as? [String])
+        #expect(choices.categories.compactMap(\.id).sorted() == entry["categoryIDs"] as? [String])
     }
 
     /// A query that fails in Actual fails here too, or the stored filter is not applied. It never lists

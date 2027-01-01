@@ -516,6 +516,7 @@
         "Actualist/Features/Transactions/TransactionFilterReplacement.swift",
         "Actualist/Features/Transactions/TransactionFilterSelection.swift",
         "Actualist/LocalFirst/Database/ActualTextFieldSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/TransactionConditionSQL.swift",
         "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
@@ -532,7 +533,7 @@
         "Actualist/Shared/ActualTextOperand.swift",
         "Actualist/Shared/String+ActualNormalisation.swift"
       ],
-      "notes": "418 cases (condition 62, family 7, saved filter 8, split modes 5, display 1, clearance 15, text 208, opened 90, round trip 10, selection 4, uncategorized 8) from real Actual filter handlers and queries, and for the opened, selection and uncategorized cases Actual's mounted account page; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all of them. Date, amount, account, payee, category, cleared, reconciled and notes conditions are covered; the category group and transfer fields are not offered by Actualist filters and have no cases of their own."
+      "notes": "443 cases (condition 62, family 7, saved filter 8, split modes 5, display 1, clearance 15, groups 23, text 208, opened 90, round trip 12, selection 4, uncategorized 8) from real Actual filter handlers and queries, and for the opened, selection and uncategorized cases Actual's mounted account page; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all of them. Date, amount, account, payee, category, category group, notes, cleared, reconciled and transfer conditions are covered, and the categories and groups the pickers offer."
     },
     {
       "id": "transactions",
@@ -621,6 +622,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift",
         "Actualist/LocalFirst/Database/RulePreviewSQL.swift",
         "Actualist/LocalFirst/Database/RuleBalanceOfSQL.swift",
@@ -663,6 +665,7 @@
         "Actualist/Repositories/RuleRepository.swift",
         "Actualist/Repositories/RulePresentation.swift",
         "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift"
       ],
       "notes": "RuleEditorOracleReplayTests seeds each stored rule into a starter database, reads it through RuleSQL.fetchRules, takes the field, operator, action, stage and any/all steps the way the editor views do (RuleEditorDraftState) and saves through RuleSQL.updateRuleMessages, comparing the operators offered, the field and operator shown and the stored text with Actual's real RuleEditor. 13 cases are oracle-only (see the manifest). Not compared: editor wording, the value inputs, the add-condition and add-action buttons, an action row's field and operator lists, value text on the rules page, and RuleValueEditor's amount text state."

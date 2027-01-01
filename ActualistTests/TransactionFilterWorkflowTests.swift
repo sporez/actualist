@@ -28,8 +28,12 @@ struct TransactionFilterWorkflowTests {
         .notes(.init(operation: .hasAnyTag, text: "#trip")),
         .notes(.init(operation: .isEqual, text: "$Imported_Payee")),
         .notes(.init(operation: .isNotEqual, text: "")),
+        .categoryGroup(.oneOf(["bills", "income"])),
+        .categoryGroup(.equals(nil)),
+        .name(.init(field: .categoryGroup, operation: .contains, text: "bill")),
         .flag(.cleared, true),
         .flag(.reconciled, false),
+        .transfer(false),
     ]
 
     /// Every condition the editor shows comes back unchanged, and is stored and read back as Actual
@@ -201,6 +205,18 @@ struct TransactionFilterWorkflowTests {
         #expect(!applied)
     }
 
+    /// A hidden group is offered. A deleted one keeps its ID.
+    @Test func groupOptionsComeFromTheBudgetsOwnGroups() async throws {
+        let workflow = TransactionFilterWorkflow(conditions: [.categoryGroup(.oneOf(["hidden", "deleted"]))])
+        await workflow.loadOptions(
+            budgetID: "budget", repository: AccountTransactionsRecordingRepository(),
+            categoryRepository: categories(CategoryChoices(groups: [.init(id: "hidden", name: "Old things")], categories: []))
+        ).value
+        let draft = try #require(workflow.drafts.first { $0.field == .categoryGroup })
+        #expect(workflow.optionsForSelection(in: draft).map(\.id) == ["hidden", "deleted"])
+        #expect(workflow.selectionSummary(for: draft) == "Unavailable (deleted), Old things")
+    }
+
     @Test func loadedClosedAccountOptionsRemainAvailableForSpendingFilters() async {
         let workflow = TransactionFilterWorkflow()
         let closed = ActualAccount(id: "closed-id", name: "Old Account", offbudget: false, closed: true)
@@ -208,6 +224,7 @@ struct TransactionFilterWorkflowTests {
         await workflow.loadOptions(
             budgetID: "budget",
             repository: AccountTransactionsRecordingRepository(),
+            categoryRepository: categories(),
             availableAccounts: [closed]
         ).value
 
@@ -334,7 +351,7 @@ struct TransactionFilterWorkflowTests {
     func dismissedOptionLoadCannotPublishLateSuccessOrCancellationError(fails: Bool) async throws {
         let repository = HeldTransactionOptionsRepository()
         let workflow = TransactionFilterWorkflow(conditions: [.payee(.equals("old-payee"))])
-        let load = workflow.loadOptions(budgetID: "budget", repository: repository)
+        let load = workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(1, tasks: [load])
 
         workflow.cancelLoading()
@@ -354,11 +371,11 @@ struct TransactionFilterWorkflowTests {
     @Test func sameBudgetSupersedingOptionLoadRejectsLateOlderResult() async throws {
         let repository = HeldTransactionOptionsRepository()
         let workflow = TransactionFilterWorkflow(conditions: [.account(.equals("old-account"))])
-        let first = workflow.loadOptions(budgetID: "budget", repository: repository)
+        let first = workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(1, tasks: [first])
 
         workflow.configure(TransactionFilterDraft(conditions: SavedFilterCondition.made([.account(.equals("new-account"))])), onApply: { _ in })
-        let second = workflow.loadOptions(budgetID: "budget", repository: repository)
+        let second = workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(2, tasks: [first, second])
         repository.finishOptionsRequest(2, with: options(accountID: "new-account"))
         await second.value
@@ -374,7 +391,7 @@ struct TransactionFilterWorkflowTests {
     @Test func optionLoadFailureKeepsSelectionsAndRetryIsOwnedUntilCompletion() async throws {
         let repository = HeldTransactionOptionsRepository()
         let workflow = TransactionFilterWorkflow(conditions: [.category(.equals("missing-category"))])
-        let first = workflow.loadOptions(budgetID: "budget", repository: repository)
+        let first = workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(1, tasks: [first])
         repository.failOptionsRequest(1, error: FeedTestError("options unavailable"))
         await first.value
@@ -385,6 +402,7 @@ struct TransactionFilterWorkflowTests {
         let retry = workflow.loadOptions(
             budgetID: "budget",
             repository: repository,
+            categoryRepository: categories(),
             availableAccounts: []
         )
         try await repository.waitForOptionsRequest(2, tasks: [retry])
@@ -399,7 +417,7 @@ struct TransactionFilterWorkflowTests {
     @Test func reconfigurationClearsPriorBudgetOptionsAndSearch() async throws {
         let repository = HeldTransactionOptionsRepository()
         let workflow = TransactionFilterWorkflow()
-        let load = workflow.loadOptions(budgetID: "old-budget", repository: repository)
+        let load = workflow.loadOptions(budgetID: "old-budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(1, tasks: [load])
         repository.finishOptionsRequest(1, with: options(accountID: "old-account"))
         await load.value
@@ -419,12 +437,12 @@ struct TransactionFilterWorkflowTests {
     @Test func cancelledCallerCannotSupersedeTheCurrentOptionLoad() async throws {
         let repository = HeldTransactionOptionsRepository()
         let workflow = TransactionFilterWorkflow()
-        let current = workflow.loadOptions(budgetID: "budget", repository: repository)
+        let current = workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories())
         try await repository.waitForOptionsRequest(1, tasks: [current])
         let mayStart = TestLatch()
         let obsolete = Task { @MainActor in
             await mayStart.wait()
-            await workflow.loadOptions(budgetID: "budget", repository: repository).value
+            await workflow.loadOptions(budgetID: "budget", repository: repository, categoryRepository: categories()).value
         }
         obsolete.cancel()
         mayStart.trip()
@@ -434,6 +452,10 @@ struct TransactionFilterWorkflowTests {
         repository.finishOptionsRequest(1, with: options(accountID: "current"))
         await current.value
         #expect(workflow.accounts.map(\.id) == ["current"])
+    }
+
+    private func categories(_ choices: CategoryChoices = CategoryChoices(groups: [], categories: [])) -> CategoryLifecycleRecordingRepository {
+        CategoryLifecycleRecordingRepository(choices: choices)
     }
 
     private func options(

@@ -98,6 +98,7 @@ enum TransactionQueryNameField: String, Hashable, Sendable {
     case account
     case payee
     case category
+    case categoryGroup = "category_group"
 }
 
 enum TransactionQueryNameOperation: String, CaseIterable, Hashable, Sendable {
@@ -106,7 +107,7 @@ enum TransactionQueryNameOperation: String, CaseIterable, Hashable, Sendable {
     case matches
 }
 
-/// A text comparison with the name of the row's account, payee or category.
+/// A text comparison with the name of the row's account, payee, category or category group.
 struct TransactionQueryNameCondition: Hashable, Sendable {
     let field: TransactionQueryNameField
     let operation: TransactionQueryNameOperation
@@ -219,6 +220,8 @@ enum TransactionQueryCondition: Hashable, Sendable {
     case account(TransactionQueryIDCondition)
     case payee(TransactionQueryIDCondition)
     case category(TransactionQueryIDCondition)
+    /// The live group of the row's live category. Unlike `category`, "is nothing" keeps split parents and transfers.
+    case categoryGroup(TransactionQueryIDCondition)
     case name(TransactionQueryNameCondition)
     case notes(TransactionQueryNotesCondition)
     /// The row's account is on (`true`) or off budget.
@@ -262,6 +265,8 @@ enum TransactionQueryCondition: Hashable, Sendable {
             return idCanonicalKey(field: "payee", condition: condition)
         case .category(let condition):
             return idCanonicalKey(field: "category", condition: condition)
+        case .categoryGroup(let condition):
+            return idCanonicalKey(field: "category_group", condition: condition)
         case .transfer(let isTransfer):
             return "transfer|\(isTransfer)"
         case .transferPayee(let isTransfer):

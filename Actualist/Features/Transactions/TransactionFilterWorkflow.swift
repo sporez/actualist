@@ -24,6 +24,7 @@ final class TransactionFilterWorkflow {
     private(set) var accounts: [TransactionFilterOption] = []
     private(set) var payees: [TransactionFilterOption] = []
     private(set) var categories: [TransactionFilterOption] = []
+    private(set) var categoryGroups: [TransactionFilterOption] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var validationMessage: String?
@@ -65,6 +66,7 @@ final class TransactionFilterWorkflow {
         accounts = []
         payees = []
         categories = []
+        categoryGroups = []
         optionSearchText = ""
         hydrate(draft.conditions)
     }
@@ -73,6 +75,7 @@ final class TransactionFilterWorkflow {
     func loadOptions(
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol,
         availableAccounts: [ActualAccount]? = nil
     ) -> Task<Void, Never> {
         guard !Task.isCancelled else { return Task {} }
@@ -86,6 +89,7 @@ final class TransactionFilterWorkflow {
                 generation: generation,
                 budgetID: budgetID,
                 repository: repository,
+                categoryRepository: categoryRepository,
                 availableAccounts: availableAccounts
             )
         }
@@ -157,7 +161,7 @@ final class TransactionFilterWorkflow {
 
     func selectionSummary(for draft: TransactionFilterConditionDraft) -> String {
         var labels = draft.identifier.selectedIDs.sorted().map { optionTitle(for: $0, in: draft.field) }
-        if draft.identifier.includesNull { labels.append("No \(draft.field.rawValue)") }
+        if draft.identifier.includesNull { labels.append("No \(draft.field.name)") }
         guard !labels.isEmpty else { return "Any" }
         if labels.count > 2 {
             return "\(labels.prefix(2).joined(separator: ", ")) +\(labels.count - 2)"
@@ -221,6 +225,7 @@ final class TransactionFilterWorkflow {
         generation: Int,
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol,
         availableAccounts: [ActualAccount]?
     ) async {
         defer {
@@ -234,6 +239,7 @@ final class TransactionFilterWorkflow {
                 budgetID: budgetID,
                 month: YearMonth(date: Date()).rawValue
             )
+            let choices = try await categoryRepository.categoryChoices(budgetID: budgetID)
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
             var accountByID = Dictionary(uniqueKeysWithValues: options.openAccounts.map { ($0.id, $0) })
             for account in availableAccounts ?? [] { accountByID[account.id] = account }
@@ -251,6 +257,10 @@ final class TransactionFilterWorkflow {
                 guard let id = category.id,
                       !category.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return TransactionFilterOption(id: id, title: category.name.actualistCategoryNameParts.name)
+            }.sorted(by: optionOrder)
+            categoryGroups = choices.groups.compactMap { group in
+                guard !group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                return TransactionFilterOption(id: group.id, title: group.name)
             }.sorted(by: optionOrder)
         } catch {
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
@@ -285,7 +295,8 @@ final class TransactionFilterWorkflow {
         case .account: accounts
         case .payee: payees
         case .category: categories
-        case .date, .amount, .notes, .cleared, .reconciled: []
+        case .categoryGroup: categoryGroups
+        case .date, .amount, .notes, .cleared, .reconciled, .transfer: []
         }
     }
 
@@ -301,7 +312,8 @@ final class TransactionFilterWorkflow {
         case .account(let value): summary(field: .account, value: value)
         case .payee(let value): summary(field: .payee, value: value)
         case .category(let value): summary(field: .category, value: value)
-        case .name(let name): "\(name.field.rawValue.capitalized) name condition"
+        case .categoryGroup(let value): summary(field: .categoryGroup, value: value)
+        case .name(let name): "\(TransactionFilterField(rawValue: name.field.rawValue)?.title ?? "") name condition"
         case .notes: "Notes condition"
         case .accountOnBudget: "Account condition"
         case .flag(let flag, _): "\(flag.rawValue.capitalized) condition"
@@ -312,7 +324,7 @@ final class TransactionFilterWorkflow {
 
     private func summary(field: TransactionFilterField, value: TransactionQueryIDCondition) -> String {
         let values = value.values.map { id in
-            id.map { optionTitle(for: $0, in: field) } ?? "No \(field.rawValue)"
+            id.map { optionTitle(for: $0, in: field) } ?? "No \(field.name)"
         }
         guard !values.isEmpty else { return "\(field.title) with no value" }
         return "\(field.title) \(RulePresentation.operationName(value.operation.rawValue).lowercased()) "

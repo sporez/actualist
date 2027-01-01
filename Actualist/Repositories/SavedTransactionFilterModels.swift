@@ -134,9 +134,13 @@ extension RuleCondition {
             self.init(savedIDCondition: id, field: "category")
         case .notes(let notes):
             self.init(field: "notes", operation: notes.operation.rawValue, value: .string(notes.text), type: "string")
+        case .categoryGroup(let id):
+            self.init(savedIDCondition: id, field: "category_group")
         case .flag(let flag, let isSet):
             self.init(field: flag.rawValue, operation: "is", value: .bool(isSet), type: "boolean")
-        case .transfer, .transferPayee:
+        case .transfer(let isTransfer):
+            self.init(field: "transfer", operation: "is", value: .bool(isTransfer), type: "boolean")
+        case .transferPayee:
             return nil
         }
     }
@@ -376,13 +380,18 @@ extension TransactionQueryCondition {
             self = .flag(flag, isSet)
             return
         }
+        if field == "transfer" {
+            guard condition.operation == "is", case .bool(let isTransfer) = condition.value else { return nil }
+            self = .transfer(isTransfer)
+            return
+        }
         if field == "notes" {
             guard let operation = TransactionQueryNotesOperation(rawValue: condition.operation),
                   case .string(let text) = condition.value else { return nil }
             self = .notes(TransactionQueryNotesCondition(operation: operation, text: text))
             return
         }
-        guard ["account", "description", "category"].contains(field) else { return nil }
+        guard ["account", "description", "category", "category_group"].contains(field) else { return nil }
         // Actual leaves whatever value the field held before one of these was chosen.
         if field == "account", condition.operation == "onBudget" || condition.operation == "offBudget" {
             self = .accountOnBudget(condition.operation == "onBudget")
@@ -433,6 +442,7 @@ extension TransactionQueryCondition {
         case "account": self = .account(value)
         case "description": self = .payee(value)
         case "category": self = .category(value)
+        case "category_group": self = .categoryGroup(value)
         default: return nil
         }
     }

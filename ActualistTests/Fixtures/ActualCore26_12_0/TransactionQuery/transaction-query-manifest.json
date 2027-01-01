@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "15cdf8c50dd48a365c738cded4c3db91ecf4a34354ce981d38bf7359e0a7182f"
+      "sha256": "19bcde0b4a9c52cb3a7b6d78fe5fa89eb7b26a4a8a5b4fcd9b64ac80dbb62219"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
-      "sha256": "c7946d34a7421ec06e24942294c731600c609a040dad2282845643945dc1b908"
+      "sha256": "b075c69c63085fc6d40acabbd2a6465c5c1a6740d08142fc18621f1b246726e0"
     },
     {
       "path": "scripts/transaction-query-parity/page-runner.template",
@@ -48,13 +48,14 @@
     "splitmodes": 5,
     "display": 1,
     "clearance": 15,
+    "groups": 23,
     "text": 208,
     "opened": 90,
-    "roundtrip": 10,
+    "roundtrip": 12,
     "selection": 4,
     "uncategorized": 8
   },
-  "caseCount": 418,
+  "caseCount": 443,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
   "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
   "scope": "synthetic local data only; no server round trip",
@@ -197,8 +198,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "da1cab5673e4b838b71e844f711066ea78b6e0edfd67773e2635383ef38265ae",
-      "caseCount": 418,
+      "sha256": "b24ce95cef3257f666e9b5c365f86438a6f62fb4ed60eb7865d6a71201d4d6c5",
+      "caseCount": 443,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -298,6 +299,29 @@
         "clearance-date-and-cleared-yes",
         "clearance-date-or-cleared-no",
         "clearance-date-and-reconciled-no",
+        "group-transfer-yes",
+        "group-transfer-no",
+        "group-payee-is-transfer-payee",
+        "group-is-expense",
+        "group-is-income",
+        "group-is-hidden",
+        "group-is-deleted",
+        "group-is-nothing",
+        "group-is-not-expense",
+        "group-is-not-deleted",
+        "group-is-not-nothing",
+        "group-one-of",
+        "group-one-of-deleted",
+        "group-one-of-none",
+        "group-not-one-of",
+        "group-contains",
+        "group-does-not-contain",
+        "group-matches",
+        "group-matches-empty",
+        "group-transfer-no-and-nothing",
+        "group-transfer-yes-or-income",
+        "group-category-nothing-or-hidden",
+        "group-choices",
         "notes-is-1",
         "notes-is-2",
         "notes-is-3",
@@ -603,6 +627,8 @@
         "roundtrip-second-duplicate-changed",
         "roundtrip-date-range-second-bound",
         "roundtrip-amount-range-first-bound",
+        "roundtrip-group-changed-beside-transfer",
+        "roundtrip-transfer-to-yes",
         "roundtrip-notes-reference-kept",
         "roundtrip-notes-text-changed",
         "roundtrip-notes-add-tags",

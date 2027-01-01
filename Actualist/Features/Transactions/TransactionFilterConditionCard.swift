@@ -7,8 +7,8 @@ enum TransactionFilterFocus: Hashable {
 }
 
 /// One condition of the filter editor. Date and amount have a switch; an
-/// account, payee, category or notes condition is off while nothing is chosen, and
-/// cleared and reconciled are off at Any.
+/// account, payee, category, group or notes condition is off while nothing is chosen, and
+/// cleared, reconciled and transfer are off at Any.
 struct TransactionFilterConditionCard: View {
     @Environment(\.locale) private var locale
     @Bindable var workflow: TransactionFilterWorkflow
@@ -20,9 +20,9 @@ struct TransactionFilterConditionCard: View {
             switch draft.field {
             case .date: dateContent
             case .amount: amountContent
-            case .account, .payee, .category: identifierContent
+            case .account, .payee, .category, .categoryGroup: identifierContent
             case .notes: notesContent
-            case .cleared, .reconciled: flagContent
+            case .cleared, .reconciled, .transfer: flagContent
             }
             if workflow.canRemove(draft) {
                 Button("Remove Condition", systemImage: "minus.circle", role: .destructive) {
@@ -169,7 +169,7 @@ struct TransactionFilterConditionCard: View {
         }
     }
 
-    // MARK: - Cleared and reconciled
+    // MARK: - Cleared, reconciled and transfer
 
     /// A further condition on the same field is removed rather than set to any.
     @ViewBuilder
@@ -186,7 +186,7 @@ struct TransactionFilterConditionCard: View {
         .accessibilityIdentifier("transaction-filter-flag-\(draft.field.rawValue)")
     }
 
-    // MARK: - Account, payee and category
+    // MARK: - Account, payee, category and group
 
     @ViewBuilder
     private var identifierContent: some View {
