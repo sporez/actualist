@@ -2134,6 +2134,21 @@
       "status": "intended",
       "decided": "2027-01-01",
       "reason": "User decision 2027-01-01: write only what an update changes while the saved values and the matches agree. Writing the rest again could undo another device's edit, such as a rename."
+    },
+    {
+      "id": "OP-285",
+      "domain": "undo-history",
+      "cases": [
+        "UndoOracleReplayTests/replaysUndoCase"
+      ],
+      "fixtureCases": [
+        "edit-to-transfer-uncategorized"
+      ],
+      "summary": "Undoing an edit that turned an uncategorized transaction into a transfer writes no category, because the edit did not change it. Actual's clearCategory writes null over the empty category, so its undo writes null again. The stored rows are the same after the edit and after the undo. Actual's extra write could clear a category another device set in the meantime.",
+      "opened": "2027-01-01",
+      "status": "intended",
+      "decided": "2027-01-01",
+      "reason": "User decision 2027-01-01: keep writing only the cells the edit changed. The stored rows match Actual's, and the extra null could erase a category set on another device. Covers only the undo of an edit that made a transfer."
     }
   ]
 }

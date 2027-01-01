@@ -996,9 +996,10 @@
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
-        "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
+        "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift",
+        "Actualist/LocalFirst/Database/TransferConversionActionLogSQL.swift"
       ],
-      "notes": "26 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize, template apply x5, reconcile x10) compare Actualist's History undo with loot-core undo(); the reconcile cases compare the state after every undo of their sequence (outcome, transactions, accounts, balances and changed cells), also with the budget reopened before each, and separately every net write, where only the listed cells Actual rewrites unchanged may differ (OP-278); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
+      "notes": "37 cases (assign, move, create, edit, edit to transfer x4, delete x4, categorize, batch delete and categorize, make transfer x7, template apply x5, reconcile x10) compare Actualist's History undo with loot-core undo(); the reconcile cases compare the state after every undo of their sequence (outcome, transactions, accounts, balances and changed cells), also with the budget reopened before each, and separately every net write, where only the listed cells Actual rewrites unchanged may differ (OP-278); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
     },
     {
       "id": "encryption",

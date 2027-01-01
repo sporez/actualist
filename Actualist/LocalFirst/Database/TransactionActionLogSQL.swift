@@ -72,20 +72,22 @@ enum TransactionActionLogSQL {
                 graph: graphKind(from: primaryBefore),
                 unsafeGraph: edit.unsafeGraph
             )
+            var inverse = EditTransactionInverse(
+                month: edit.month,
+                primaryBefore: primaryBefore,
+                primaryAfter: primaryBefore,
+                relatedBefore: relatedBefore,
+                relatedAfter: [],
+                unsafeGraph: edit.unsafeGraph,
+                createdPayeeID: edit.createdPayeeID,
+                learning: .empty
+            )
+            inverse.transferConversion = try TransferConversionActionLogSQL.captureFacts(inverse, in: database, db: db)
             return ActionLogSQL.ActionLogFacts(
                 kind: .editTransaction,
                 month: edit.month,
                 summary: .editTransaction(summary),
-                inverse: .editTransaction(EditTransactionInverse(
-                    month: edit.month,
-                    primaryBefore: primaryBefore,
-                    primaryAfter: primaryBefore,
-                    relatedBefore: relatedBefore,
-                    relatedAfter: [],
-                    unsafeGraph: edit.unsafeGraph,
-                    createdPayeeID: edit.createdPayeeID,
-                    learning: .empty
-                )),
+                inverse: .editTransaction(inverse),
                 affectedCategoryIDs: [primaryBefore.categoryID].compactMap { $0 }
             )
 
@@ -195,6 +197,7 @@ enum TransactionActionLogSQL {
         }
         inverse.primaryAfter = primaryAfter
         inverse.relatedAfter = relatedAfter
+        try TransferConversionActionLogSQL.completeFacts(of: &inverse, in: database, db: db)
         var completed = facts
         completed.inverse = .editTransaction(inverse)
         completed.summary = .editTransaction(EditTransactionBudgetAction(
@@ -427,6 +430,10 @@ enum TransactionActionLogSQL {
                 )
             }
             return messages
+        case .removeAddedTransfer(let edit, let addedRowID):
+            return try TransferConversionActionLogSQL.undoMessages(
+                edit, addedRowID: addedRowID, builder: &builder, in: database, db: db
+            ) + learningUndoMessages(edit.learning, builder: &builder, in: database, db: db)
         case .restoreBatchTransactions(let snapshots, let learning):
             let columns = try TransactionRowColumns.resolve(in: database, db: db)
             var messages: [ActualSyncDecodedMessage] = []

@@ -360,8 +360,11 @@ enum HistoryRowPresentation {
         }
         if entries.isEmpty {
             entries = preview.transactionLines.map { line in
-                let name = displayPayee(line.payeeName, fallbackID: line.id, privacyEnabled: privacyEnabled)
-                    ?? defaultTransactionLineName(for: line)
+                // The row an edit added is named by what it is, also with Sample Values on.
+                let isAddedRow = line.effect == .delete && line.isLinkedEntry
+                let name = (isAddedRow ? nil : displayPayee(
+                    line.payeeName, fallbackID: line.id, privacyEnabled: privacyEnabled
+                )) ?? defaultTransactionLineName(for: line)
                 let amountSeed = "\(preview.actionID)-txn-\(line.id)"
                 let current: String
                 let proposed: String
@@ -391,6 +394,9 @@ enum HistoryRowPresentation {
                     proposed = line.proposedAmount.map {
                         money($0, seed: "\(preview.actionID)-txn-before-\(line.id)")
                     } ?? "Before merge"
+                case .transferRemoval:
+                    current = "Transfer"
+                    proposed = "Not a transfer"
                 case .unlinkTransfer:
                     current = line.amount.map { money($0, seed: amountSeed) } ?? "Transfer"
                     proposed = "Unlinked"
@@ -472,7 +478,9 @@ enum HistoryRowPresentation {
             line.isLinkedEntry ? "Linked duplicate" : "Duplicate"
         case .mergeRestoration:
             line.isLinkedEntry ? "Linked transaction" : "Selected transaction"
-        case .delete, .restore, .recategorize, .edit, .cleared, .unlinkTransfer:
+        case .delete:
+            line.isLinkedEntry ? "Matching transaction" : "Transaction"
+        case .restore, .recategorize, .edit, .cleared, .unlinkTransfer, .transferRemoval:
             "Transaction"
         }
     }
@@ -598,7 +606,7 @@ enum HistoryRowPresentation {
             let amount = moneyText(edit.amountAfter, seed: "\(record.id)-txn", currency: currency, privacyEnabled: privacyEnabled)
             let payee = displayPayee(edit.payeeName, fallbackID: record.id, privacyEnabled: privacyEnabled)
             title = payee.map { "Edited \(amount) · \($0)" } ?? "Edited \(amount)"
-            if edit.unsafeGraph {
+            if case .editTransaction(let inverse) = record.inverse, !inverse.isReversible {
                 actionDetail = "Cannot undo"
             } else if edit.amountAfter != edit.amountBefore {
                 let before = moneyText(edit.amountBefore, seed: "\(record.id)-txn-before", currency: currency, privacyEnabled: privacyEnabled)

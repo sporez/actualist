@@ -103,7 +103,7 @@ enum UndoOracleReplay {
         let url = directory.appending(path: "db.sqlite")
         let database = try await OracleReplayDatabase.starter(at: url, localNodeID: "node1")
         try await seed(database, world: world)
-        if kind == "make-transfer" {
+        if kind == "make-transfer" || kind == "edit-to-transfer" {
             try await unlink(input, in: database)
         }
 
@@ -217,6 +217,27 @@ enum UndoOracleReplay {
                 baseline: existing,
                 didUpdate: {}
             )
+        case "edit-to-transfer":
+            let existing = try await existingTransaction(store, input)
+            let payeeID = try OracleJSON.string(input, "payeeID")
+            let loaded = try await store.transactions.editorOptions(budgetID: budgetID, month: month)
+            let options = TransactionEditorPayeeOptions(accounts: loaded.accounts, payees: loaded.payees)
+            let staysOnBudget = options.transferCrossesBudget(payeeID: payeeID, from: existing.account) == false
+            let draft = try submissionDraft(
+                accountID: existing.account,
+                amount: existing.amount ?? 0,
+                payeeID: payeeID,
+                payeeName: "",
+                notes: existing.notes ?? "",
+                cleared: existing.cleared ?? false,
+                categoryID: staysOnBudget ? nil : existing.category,
+                date: try date(existing.date),
+                isTransfer: true
+            )
+            _ = try await store.transactions.updateTransactionAndRefresh(
+                existing.id ?? "", with: draft, budgetID: budgetID, originalAccountID: existing.account,
+                originalMonth: String(existing.date.prefix(7)), baseline: existing, didUpdate: {}
+            )
         case "delete":
             _ = try await store.transactions.deleteTransactionAndRefresh(
                 try await existingTransaction(store, input), budgetID: budgetID, didDelete: {}
@@ -278,11 +299,13 @@ enum UndoOracleReplay {
     private static func submissionDraft(
         accountID: String,
         amount: Int,
+        payeeID: String? = nil,
         payeeName: String,
         notes: String,
         cleared: Bool,
         categoryID: String?,
         date: Date,
+        isTransfer: Bool = false,
         realImportedPayee: String? = nil,
         reconciled: Bool = false,
         originalIsParent: Bool = false
@@ -291,14 +314,14 @@ enum UndoOracleReplay {
             accountID: accountID,
             amountCents: abs(amount),
             kind: amount < 0 ? .spend : .inflow,
-            payeeID: nil,
+            payeeID: payeeID,
             payeeName: payeeName,
             notes: notes,
             cleared: cleared,
             categoryID: categoryID,
             isCategoryReadOnly: false,
             isSplit: false,
-            isTransfer: false,
+            isTransfer: isTransfer,
             realImportedPayee: realImportedPayee,
             reconciled: reconciled,
             originalIsParent: originalIsParent,

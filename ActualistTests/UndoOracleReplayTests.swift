@@ -19,6 +19,10 @@ struct UndoOracleReplayTests {
         "move-dining-to-groceries",
         "create-simple",
         "edit-amount-payee",
+        "edit-to-transfer",
+        "edit-to-transfer-off-budget",
+        "edit-to-transfer-merged-category",
+        "edit-to-transfer-uncategorized",
         "delete-simple",
         "delete-split",
         "delete-split-with-transfer",
@@ -105,6 +109,10 @@ struct UndoOracleReplayTests {
             switch divergence.op {
             case "OP-279":
                 withKnownIssue("OP-279: Make Transfer and its undo send only the cells that change") {
+                    #expect(known.isEmpty, report)
+                }
+            case "OP-285":
+                withKnownIssue("OP-285: undoing an edit that made a transfer writes no category that did not change") {
                     #expect(known.isEmpty, report)
                 }
             case "OP-122":
@@ -211,6 +219,7 @@ struct UndoOracleReplayTests {
 
     private static let divergences: [String: [OracleKnownDivergence]] = [
         "move-dining-to-groceries": [OracleKnownDivergence(op: "OP-122", patterns: [prefix("undoWrites")])],
+        "edit-to-transfer-uncategorized": [OracleKnownDivergence(op: "OP-285", patterns: ["^undoWrites$"])],
         "make-transfer-split-line": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         "make-transfer-deleted-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         "make-transfer-merged-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],

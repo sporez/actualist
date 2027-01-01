@@ -318,6 +318,16 @@ enum ActionLogSQL {
                         transactionLines: TransactionActionLogSQL.undoPreviewLines(record: record, plan: plan),
                         block: nil
                     )
+                case .removeAddedTransfer(let edit, let addedRowID):
+                    return BudgetActionUndoPreview(
+                        actionID: record.id,
+                        month: record.inverse.month,
+                        entries: [],
+                        transactionLines: try TransferConversionActionLogSQL.undoPreviewLines(
+                            edit, addedRowID: addedRowID, in: database, db: db
+                        ),
+                        block: nil
+                    )
                 case .restoreReconciliation:
                     // The review reads the step from the record.
                     return BudgetActionUndoPreview(
@@ -423,7 +433,10 @@ enum ActionLogSQL {
                 in: database,
                 db: db
             ),
-            liveReconciliation: try ReconciliationActionLogSQL.liveStateForUndo(record: record, in: database, db: db)
+            liveReconciliation: try ReconciliationActionLogSQL.liveStateForUndo(record: record, in: database, db: db),
+            liveTransferConversion: try TransferConversionActionLogSQL.liveStateForUndo(
+                record: record, in: database, db: db
+            )
         )
         if case .clean = evaluation,
            case .createTransaction(let create) = record.inverse,
@@ -482,7 +495,7 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.undoMessages(learningPreference: value, builder: &builder)
         case .restoreReconciliation(let step):
             return try ReconciliationActionLogSQL.undoMessages(step, builder: &builder)
-        case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
+        case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots, .removeAddedTransfer,
                 .restoreCategories, .restoreBatchTransactions, .restoreLinkedTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:
             var messages = try TransactionActionLogSQL.transactionUndoMessages(
