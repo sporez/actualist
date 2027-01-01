@@ -243,6 +243,12 @@ struct TransactionQueryOracleReplayTests {
             workflow.drafts[try Self.index(0, in: workflow)].date.endDate = try #require(TransactionFilterDateDraft.date(from: day))
         },
         "roundtrip-amount-range-first-bound": { $0.drafts[try Self.index(0, in: $0)].amount.text = "-5.00" },
+        "roundtrip-notes-reference-kept": { $0.drafts[try Self.index(1, in: $0)].flag = false },
+        "roundtrip-notes-text-changed": { $0.drafts[try Self.index(0, in: $0)].notes.text = "bean" },
+        "roundtrip-notes-add-tags": { workflow in
+            let index = try #require(workflow.drafts.firstIndex { $0.field == .notes })
+            workflow.drafts[index].notes = TransactionFilterNotesDraft(operation: .hasAnyTag, text: "work #a.b")
+        },
     ]
 
     nonisolated private static let roundTripCaseIDs = [
@@ -253,6 +259,9 @@ struct TransactionQueryOracleReplayTests {
         "roundtrip-second-duplicate-changed",
         "roundtrip-date-range-second-bound",
         "roundtrip-amount-range-first-bound",
+        "roundtrip-notes-reference-kept",
+        "roundtrip-notes-text-changed",
+        "roundtrip-notes-add-tags",
     ]
 
     nonisolated private static let selectionCaseIDs = [
@@ -281,7 +290,7 @@ struct TransactionQueryOracleReplayTests {
 
     private static var replayedCaseIDs: [String] {
         queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs + openedRangeCaseIDs
-            + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
+            + TransactionQueryTextCases.ids + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
             + selectionCaseIDs + uncategorizedCaseIDs
     }
 
@@ -350,6 +359,17 @@ struct TransactionQueryOracleReplayTests {
     func replaysOpenedFilterCase(caseID: String) async throws {
         let (expected, actual) = try await Self.opened(caseID)
         Self.assertReplay(caseID, expected: expected, actual: actual)
+    }
+
+    /// A query that fails in Actual fails here too, or the stored filter is not applied. It never lists
+    /// no rows instead.
+    @Test(arguments: TransactionQueryTextCases.ids)
+    func replaysTextCase(caseID: String) async throws {
+        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "compiled").entry(caseID)
+        let actual = try await TransactionQueryOracleReplay.replayText(
+            entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
+        )
+        Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedText(entry), actual: actual)
     }
 
     @Test(arguments: droppedConditionCaseIDs)

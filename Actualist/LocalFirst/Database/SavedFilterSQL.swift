@@ -267,7 +267,7 @@ enum SavedFilterSQL {
         guard SavedTransactionFilter.project(
             id: "validation", name: "validation", rawConditionsJSON: raw,
             conditionsOperation: join.rawValue, tombstone: false
-        ).isSupported else {
+        ).isStorable else {
             throw SavedTransactionFilterMutationError.unsupportedFilter.asLocalFirstError
         }
         return raw

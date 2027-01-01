@@ -9,7 +9,7 @@ enum TransactionConditionSQL {
         switch condition {
         case .date, .period, .range(.date), .account, .accountOnBudget: true
         case .name(let name): name.field == .account
-        case .amount, .range(.amount), .payee, .category, .flag, .transfer, .transferPayee: false
+        case .amount, .range(.amount), .payee, .category, .notes, .flag, .transfer, .transferPayee: false
         }
     }
 
@@ -41,6 +41,8 @@ enum TransactionConditionSQL {
             case .category: split.effectiveCategory(category: joins.liveCategory)
             }
             return try namePredicate(name, expression: expression, arguments: &arguments, in: database, db: db)
+        case .notes(let notes):
+            return try notesPredicate(notes, split: split, joins: joins, arguments: &arguments, in: database, db: db)
         case .accountOnBudget(let isOnBudget):
             return try accountBudgetPredicate(isOnBudget, split: split, in: database, db: db)
         case .account(let ids):
@@ -184,12 +186,114 @@ enum TransactionConditionSQL {
         let includesMissingName = condition.operation == .doesNotContain || matchesMissingName
         let listsMatches = !includesMissingName || condition.operation == .doesNotContain
         let ids = names.filter { matcher.matches($0.value) == listsMatches }.keys.sorted()
-        arguments.append(String(decoding: try JSONEncoder().encode(ids), as: UTF8.self))
-        let list = "(SELECT value FROM json_each(?))"
+        let list = try list(ids, arguments: &arguments)
         return includesMissingName
             ? "(\(expression) IS NULL OR \(expression) NOT IN \(list))"
             : "\(expression) IN \(list)"
     }
+
+    private static func list(_ values: [String], arguments: inout [DatabaseValueConvertible]) throws -> String {
+        arguments.append(String(decoding: try JSONEncoder().encode(values), as: UTF8.self))
+        return "(SELECT value FROM json_each(?))"
+    }
+
+    /// The notes are tested here, for the reason names are, and matched by their exact text.
+    private static func notesPredicate(
+        _ condition: TransactionQueryNotesCondition,
+        split: TransactionSplitQueryExpressions,
+        joins: TransactionReadJoins,
+        arguments: inout [DatabaseValueConvertible],
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> String {
+        let notes = split.qualifiedNotes
+        let matches: (String) -> Bool
+        let includesMissing: Bool
+        switch (condition.operation, condition.operand) {
+        case (_, .failing?):
+            throw ActualTextOperandError(text: condition.text)
+        case (_, .field(let field)?):
+            let other = try ActualTextFieldSQL.expression(field, split: split, joins: joins, in: database, db: db)
+            return try textPairPredicate(condition.operation, notes, other, split: split, joins: joins, arguments: &arguments, db: db)
+        case (.isEqual, .text(let text)?):
+            // Only the empty text finds missing notes.
+            (matches, includesMissing) = ({ isSame($0.actualLowercased, text) }, text.isEmpty)
+        case (.isNotEqual, .text(let text)?):
+            (matches, includesMissing) = ({ !isSame($0.actualLowercased, text) }, true)
+        case (.matches, .text(let pattern)?):
+            let matcher = ActualNameMatcher(.pattern(pattern))
+            (matches, includesMissing) = ({ matcher.matches($0.actualLowercased) }, matcher.matches(""))
+        case (.contains, _):
+            let matcher = ActualNameMatcher(.containing(condition.text))
+            (matches, includesMissing) = ({ matcher.matches($0) }, matcher.matches(""))
+        case (.doesNotContain, _):
+            let matcher = ActualNameMatcher(.containing(condition.text))
+            (matches, includesMissing) = ({ !matcher.matches($0) }, true)
+        case (.hasAllTags, _), (.hasAnyTag, _):
+            let matcher = ActualTagMatcher(condition.text, requiresAll: condition.operation == .hasAllTags)
+            (matches, includesMissing) = ({ matcher.matches($0) }, false)
+        case (.isEqual, nil), (.isNotEqual, nil), (.matches, nil):
+            return "0 = 1"
+        }
+        var matched: [String] = []
+        var others: [String] = []
+        for note in try String.fetchAll(
+            db, sql: "SELECT DISTINCT CAST(\(notes) AS TEXT) FROM transactions \(split.tableAlias) WHERE \(notes) IS NOT NULL"
+        ) {
+            if matches(note) { matched.append(note) } else { others.append(note) }
+        }
+        // The shorter list goes to SQLite.
+        let isListed = matched.count <= others.count
+        let predicate = "\(notes) \(isListed ? "IN" : "NOT IN") \(try list(isListed ? matched : others, arguments: &arguments))"
+        return includesMissing ? "(\(notes) IS NULL OR \(predicate))" : "(\(notes) IS NOT NULL AND \(predicate))"
+    }
+
+    /// `is`, `isNot` or `matches` between two fields of the same row. Only the first is lowercased, and a
+    /// missing second one is the pattern `null`, as JavaScript writes it.
+    private static func textPairPredicate(
+        _ operation: TransactionQueryNotesOperation,
+        _ text: String,
+        _ other: String,
+        split: TransactionSplitQueryExpressions,
+        joins: TransactionReadJoins,
+        arguments: inout [DatabaseValueConvertible],
+        db: Database
+    ) throws -> String {
+        let compiler = ActualRegularExpression.Compiler()
+        var expressions: [String: ActualRegularExpression?] = [:]
+        func matchesPattern(_ pattern: String, _ text: String) -> Bool {
+            if let compiled = expressions[pattern] { return compiled?.matches(text) ?? false }
+            let compiled = compiler.expression(pattern)
+            expressions[pattern] = .some(compiled)
+            return compiled?.matches(text) ?? false
+        }
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT \(split.tableAlias).id, CAST(\(text) AS TEXT), CAST(\(other) AS TEXT)
+            FROM transactions \(split.tableAlias)
+            \(joins.sql)
+            """)
+        var ids: [String] = []
+        for row in rows {
+            let text = (row[1] as String?)?.actualLowercased
+            let other = row[2] as String?
+            let isMatch: Bool
+            switch operation {
+            case .isEqual:
+                isMatch = if let text, let other { isSame(text, other) } else { false }
+            case .isNotEqual:
+                isMatch = if let text, let other { !isSame(text, other) } else { text == nil }
+            case .matches:
+                isMatch = matchesPattern(other ?? "null", text ?? "")
+            case .contains, .doesNotContain, .hasAllTags, .hasAnyTag:
+                isMatch = false
+            }
+            if isMatch { ids.append(row[0]) }
+        }
+        return "\(split.tableAlias).id IN \(try list(ids, arguments: &arguments))"
+    }
+
+    /// Byte for byte, as SQLite compares. Swift would call two spellings of one accent equal.
+    private static func isSame(_ lhs: String, _ rhs: String) -> Bool { lhs.utf8.elementsEqual(rhs.utf8) }
 
     private static func accountBudgetPredicate(
         _ isOnBudget: Bool,

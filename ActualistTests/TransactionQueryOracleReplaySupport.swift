@@ -34,6 +34,7 @@ enum TransactionQueryOracleReplay {
 
     private static let worldTables = [
         "accounts", "payees", "payee_mapping", "category_groups", "categories", "category_mapping", "transactions",
+        "account_groups", "rules", "schedules", "schedules_json_paths",
     ]
 
     private static let filterID = "uuid-1"
@@ -139,6 +140,58 @@ enum TransactionQueryOracleReplay {
             nothingApplied
         }
         return .object(["buildsEveryCondition": flag(!isUnreadable), "result": result])
+    }
+
+    // MARK: - Text conditions
+
+    /// What a list whose query fails shows. Never the same as an empty list.
+    private static let queryFails = OracleValue.string("the query fails")
+
+    static func expectedText(_ entry: [String: Any]) throws -> OracleValue {
+        let fails = entry["queryError"] is String
+        var rows = entry
+        rows["filter"] = nil
+        var fields: [String: OracleValue] = [
+            "opened": fails ? nothingApplied : try expectedQuery(rows),
+            "typed": fails ? queryFails : try expectedQuery(rows),
+        ]
+        if let filter = entry["filter"] as? [String: Any] { fields["filter"] = try expectedFilter(filter) }
+        return .object(fields)
+    }
+
+    /// The conditions as a stored filter that is opened, and as conditions typed into More Filters.
+    static func replayText(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let join = try OracleJSON.string(entry, "conditionsOp")
+        let stored = try OracleJSON.objects(entry["conditions"], "conditions")
+        let session = try await open(world: world, filters: [[
+            "id": filterID, "name": "Opened", "conditions": stored, "conditionsOp": join, "tombstone": 0,
+        ]], directory: makeDirectory())
+        var opened = nothingApplied
+        if let selection = selection(try await storedFilter(in: session.database)) {
+            opened = .object(try await rows(of: selection.query, in: session.database))
+        }
+        let readings = try JSONDecoder().decode([RuleJSONValue].self, from: Data(rawConditions(stored).utf8))
+            .map(SavedFilterConditionReading.init)
+        let conditions = readings.compactMap { reading -> SavedFilterCondition? in
+            if case .supported(let condition) = reading { condition } else { nil }
+        }
+        guard conditions.count == stored.count, let queryJoin = TransactionQueryJoin(rawValue: join) else {
+            return .object(["opened": opened, "typed": .string("not supported")])
+        }
+        var typed = queryFails
+        do {
+            let query = TransactionFeedQuery(conditionsJoin: queryJoin, conditions: conditions.map(\.query))
+            typed = .object(try await rows(of: query, in: session.database))
+        } catch is ActualTextOperandError {}
+        var fields = ["opened": opened, "typed": typed]
+        if entry["filter"] != nil {
+            fields["filter"] = try await createFilter(
+                name: OracleJSON.string(entry, "id"), conditions: conditions, join: queryJoin, seeded: [], makeDirectory: makeDirectory
+            )
+        }
+        return .object(fields)
     }
 
     private static func storedFilter(in database: BudgetDatabase) async throws -> SavedTransactionFilter {

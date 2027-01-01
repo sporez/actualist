@@ -141,7 +141,7 @@ struct TransactionFilterReplacementTests {
         case .renamed: .live(.stored("other", Self.other.rawConditionsJSON ?? "", name: "Renamed"))
         case .edited: .live(.saved("other", [.category(.equals("rent"))]))
         case .deleted: .deleted
-        case .unsupported: .live(.stored("other", #"[{"field":"notes","op":"contains","value":"trip"}]"#))
+        case .unsupported: .live(.stored("other", #"[{"field":"notes","op":"hasTags","value":"trip","type":"string","customName":"Tag: trip","queryFilter":{"$and":[]}}]"#))
         }
         var closed = 0
 

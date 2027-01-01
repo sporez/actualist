@@ -285,7 +285,7 @@ final class TransactionFilterWorkflow {
         case .account: accounts
         case .payee: payees
         case .category: categories
-        case .date, .amount, .cleared, .reconciled: []
+        case .date, .amount, .notes, .cleared, .reconciled: []
         }
     }
 
@@ -302,6 +302,7 @@ final class TransactionFilterWorkflow {
         case .payee(let value): summary(field: .payee, value: value)
         case .category(let value): summary(field: .category, value: value)
         case .name(let name): "\(name.field.rawValue.capitalized) name condition"
+        case .notes: "Notes condition"
         case .accountOnBudget: "Account condition"
         case .flag(let flag, _): "\(flag.rawValue.capitalized) condition"
         case .transfer(let value), .transferPayee(let value): "\(value ? "Transfer" : "Non-transfer") transactions"

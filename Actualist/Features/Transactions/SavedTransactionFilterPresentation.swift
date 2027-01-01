@@ -29,6 +29,7 @@ enum SavedTransactionFilterPresentation {
         switch filter.compatibility {
         case .supported: nil
         case .unsupported: "Includes conditions Actualist does not support"
+        case .failing(let text): "“\(text)” does not name text a transaction can be compared with, so the filter cannot be used"
         case .unreadable: "A condition in this filter could not be read, so the filter cannot be used"
         }
     }
@@ -72,12 +73,28 @@ enum SavedTransactionFilterPresentation {
         ]
         if condition.value == .null, kind == .id {
             if condition.operation == "is" || condition.operation == "isNot" { parts.append("empty") }
+        } else if let text = notesText(condition) {
+            parts = ["notes", text]
         } else if condition.operation != "onBudget", condition.operation != "offBudget" {
             parts.append(RulePresentation.valueText(
                 condition.value, field: condition.field, options: options, currency: currency, locale: locale
             ))
         }
         return RulePresentation.capitalizingFirst(parts.joined(separator: " "))
+    }
+
+    /// Nil for a condition whose value reads as it is stored.
+    private static func notesText(_ condition: RuleCondition) -> String? {
+        guard case .notes(let notes)? = TransactionQueryCondition(savedRuleCondition: condition),
+              let operand = notes.operand else { return nil }
+        switch (notes.operation, operand) {
+        case (.isEqual, .text("")): return "is empty"
+        case (.isNotEqual, .text("")): return "is not empty"
+        case (.isEqual, .field(let field)): return "is the same as the \(field.title)"
+        case (.isNotEqual, .field(let field)): return "is not the same as the \(field.title)"
+        case (_, .field(let field)): return "matches the pattern in the \(field.title)"
+        default: return nil
+        }
     }
 
     private static func operationText(_ condition: RuleCondition, kind: RuleCondition.ValueKind) -> String {

@@ -207,6 +207,135 @@ const UNCATEGORIZED_WORLD = {
   ].map(([id, fields], index) => row(id, { account: 'acct-un-on', date: 20260901, notes: id, sortOrder: 2000 - index * 100, ...fields })),
 };
 
+// Notes that tell the text operators apart, and a value in every text field a filter's `$field` can
+// name. `columns` and `rows` are the columns and tables only this world needs.
+const NOTES_ROWS = [
+  ['n-coffee', 'coffee', { payee: 'payee-notes-shop', financial_id: 'coffee', imported_description: 'coffee', raw_synced_data: 'coffee' }],
+  ['n-coffee-upper', 'Coffee', { payee: 'payee-notes-shop', imported_description: 'Coffee' }],
+  ['n-coffee-inside', 'iced coffee beans', { payee: 'payee-notes-shop', category: 'category-notes-food', imported_description: 'coffee' }],
+  ['n-null', null, {}],
+  ['n-empty', '', { imported_description: '' }],
+  ['n-null-text', 'null', {}],
+  ['n-accent', 'Café École', {}],
+  ['n-lines', 'first\nsecond', {}],
+  ['n-last-line-break', 'iced beans\n', {}],
+  ['n-greek', '\u039f\u0394\u039f\u03a3', {}],
+  ['n-digit', '7', {}],
+  ['n-arabic-digit', '\u0663', {}],
+  ['n-quote', "it's", {}],
+  ['n-percent', '50% off?', {}],
+  ['n-bracket', 'a[b]c', {}],
+  ['n-emoji', 'a\u{1F600}b', {}],
+  ['n-reference', '$notes', {}],
+  ['n-escaped-reference', '\\$notes', {}],
+  ['n-dollar', '$', {}],
+  ['n-dollar-inside', 'a$b', {}],
+  ['n-colon', ':param', {}],
+  ['n-escaped-colon', '\\:param', {}],
+  ['n-colon-inside', 'x:param', {}],
+  ['n-word', 'param', { imported_description: '(' }],
+  ['n-tag', 'today #lunch', {}],
+  ['n-tag-upper', '#Lunch', {}],
+  ['n-tag-longer', '#lunches', {}],
+  ['n-tag-doubled', '##lunch', {}],
+  ['n-tag-both', '#lunch#work', {}],
+  ['n-tag-line', '#lunch\n#work', {}],
+  ['n-tag-wide-space', '#lunch\u00a0later', {}],
+  ['n-tag-special', '#a.b #$notes', {}],
+  ['n-tag-special-other', '#axb', {}],
+  ['n-parent', 'whole order', { amount: -300, isParent: true, category: 'category-notes-food' }],
+  ['n-child-match', 'coffee', { isChild: true, parentID: 'n-parent' }],
+  ['n-child-other', 'tea #lunch', { amount: -200, isChild: true, parentID: 'n-parent' }],
+  ['n-deleted', 'coffee', { tombstone: true }],
+  // One note for each other field.
+  ['n-account-name', 'checking', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-number', 'number', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-official', 'official', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-source', 'source', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-reconciled', '1700000000000', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-sync', '1700000000001', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-status', 'ok', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-account-group', 'everyday', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-transfer', 'savings', { payee: 'payee-notes-transfer' }],
+  ['n-transfer-other', 'other official', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-transfer-group', 'reserve', { payee: 'payee-notes-transfer', schedule: 'schedule-notes' }],
+  ['n-category', 'food', { category: 'category-notes-food' }],
+  ['n-category-goal', 'goal', { category: 'category-notes-food' }],
+  ['n-category-cleanup', 'cleanup', { category: 'category-notes-food' }],
+  ['n-category-group', 'synthetic', { category: 'category-notes-food' }],
+  ['n-deleted-category', 'gone', { category: 'category-notes-gone' }],
+  ['n-schedule', 'rent', { schedule: 'schedule-notes' }],
+  ['n-schedule-length', 'week', { schedule: 'schedule-notes' }],
+  ['n-schedule-stage', 'pre', { schedule: 'schedule-notes' }],
+  ['n-schedule-join', 'and', { schedule: 'schedule-notes' }],
+  ['n-schedule-payee', 'savings', { schedule: 'schedule-notes' }],
+  ['n-schedule-account', 'checking', { schedule: 'schedule-notes' }],
+  ['n-schedule-amount-op', 'isapprox', { schedule: 'schedule-notes' }],
+];
+
+const NOTES_WORLD = {
+  accounts: [
+    { id: 'acct-notes', name: 'checking', offbudget: false },
+    { id: 'acct-notes-other', name: 'savings', offbudget: false },
+  ],
+  payees: [
+    { id: 'payee-notes-shop', name: 'coffee' },
+    { id: 'payee-notes-transfer', name: '', transferAccount: 'acct-notes-other' },
+  ],
+  payeeMappings: [],
+  categories: [{ id: 'category-notes-food', name: 'food' }, { id: 'category-notes-gone', name: 'gone', tombstone: true }],
+  categoryMappings: [],
+  transactions: NOTES_ROWS.map(([id, notes, { payee, category, amount, isParent, isChild, parentID, tombstone }], index) => row(id, {
+    account: 'acct-notes', date: 20260901, notes, sortOrder: 6000 - index * 100,
+    ...Object.fromEntries(Object.entries({ payee, category, amount, isParent, isChild, parentID, tombstone }).filter(([, value]) => value !== undefined)),
+  })),
+  columns: {
+    transactions: ['financial_id', 'imported_description', 'raw_synced_data', 'schedule'],
+    accounts: ['account_id', 'official_name', 'account_sync_source', 'last_reconciled', 'last_sync', 'bank_sync_status', 'account_group_id'],
+    categories: ['goal_def', 'cleanup_def'],
+    account_groups: ['id', 'name', 'sort_order', 'tombstone'],
+    rules: ['id', 'stage', 'conditions', 'actions', 'conditions_op', 'tombstone'],
+    schedules: ['id', 'name', 'rule', 'completed', 'posts_transaction', 'custom_upcoming_length', 'tombstone'],
+    schedules_json_paths: ['schedule_id', 'payee', 'account', 'amount', 'date'],
+  },
+  updates: [
+    ...NOTES_ROWS.map(([id, , { financial_id, imported_description, raw_synced_data, schedule }]) =>
+      ['transactions', id, { financial_id, imported_description, raw_synced_data, schedule }]),
+    ['accounts', 'acct-notes', {
+      account_id: 'number', official_name: 'official', account_sync_source: 'source', last_reconciled: '1700000000000',
+      last_sync: '1700000000001', bank_sync_status: 'ok', account_group_id: 'group-notes-everyday',
+    }],
+    // The same words as the first account's, on rows that reach this one through a transfer payee.
+    ['accounts', 'acct-notes-other', {
+      account_id: 'number', official_name: 'other official', account_sync_source: 'source', last_reconciled: '1700000000000',
+      last_sync: '1700000000001', bank_sync_status: 'ok', account_group_id: 'group-notes-reserve',
+    }],
+    ['category_groups', 'category-group', { name: 'synthetic' }],
+    ['categories', 'category-notes-food', { goal_def: 'goal', cleanup_def: 'cleanup' }],
+  ],
+  rows: {
+    account_groups: [
+      { id: 'group-notes-everyday', name: 'everyday', sort_order: 1, tombstone: 0 },
+      { id: 'group-notes-reserve', name: 'reserve', sort_order: 2, tombstone: 0 },
+    ],
+    rules: [{
+      id: 'rule-notes', stage: 'pre', conditions_op: 'and', tombstone: 0,
+      conditions: JSON.stringify([
+        { op: 'is', field: 'description', value: 'payee-notes-transfer' },
+        { op: 'is', field: 'acct', value: 'acct-notes' },
+        { op: 'isapprox', field: 'date', value: '2026-09-01' },
+        { op: 'isapprox', field: 'amount', value: -100 },
+      ]),
+      actions: JSON.stringify([{ op: 'link-schedule', value: 'schedule-notes' }]),
+    }],
+    schedules: [{
+      id: 'schedule-notes', name: 'rent', rule: 'rule-notes', completed: 0, posts_transaction: 0, custom_upcoming_length: 'week', tombstone: 0,
+    }],
+    // What Actual's own `onRuleUpdate` keeps for that rule.
+    schedules_json_paths: [{ schedule_id: 'schedule-notes', payee: '$[0]', account: '$[1]', amount: '$[3]', date: '$[2]' }],
+  },
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -232,6 +361,7 @@ export const WORLDS = {
   names: NAMES_WORLD,
   clearance: CLEARANCE_WORLD,
   uncategorized: UNCATEGORIZED_WORLD,
+  notes: NOTES_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -490,6 +620,81 @@ function clearanceCases() {
   ];
 }
 
+// ---------------------------------------------------------------- notes and tags
+
+// Every text field a value can name with `$`, by the pinned schema's table fields and references. In
+// a rule or filter the value is lowercased first, so `_amountOp` cannot be reached from notes.
+const ACCOUNT_TEXTS = ['name', 'account_id', 'official_name', 'account_sync_source', 'last_reconciled', 'last_sync', 'bank_sync_status', 'account_group_id.name'];
+const PAYEE_TEXTS = ['name', ...ACCOUNT_TEXTS.map(field => `transfer_acct.${field}`)];
+export const TEXT_FIELDS = [
+  'notes', 'imported_id', 'imported_payee', 'raw_synced_data',
+  ...ACCOUNT_TEXTS.map(field => `account.${field}`),
+  ...PAYEE_TEXTS.map(field => `payee.${field}`),
+  'category.name', 'category.goal_def', 'category.cleanup_def', 'category.group.name',
+  'schedule.name', 'schedule.custom_upcoming_length', 'schedule.rule.stage', 'schedule.rule.conditions_op',
+  ...PAYEE_TEXTS.map(field => `schedule._payee.${field}`),
+  ...ACCOUNT_TEXTS.map(field => `schedule._account.${field}`),
+];
+
+function notesCondition(op, value) {
+  return { field: 'notes', op, value, type: 'string' };
+}
+
+// A query that fails is recorded as its error, never as an empty list.
+function textCase(id, conditions, { conditionsOp = 'and', world = 'notes', creates = false } = {}) {
+  return {
+    id, gate: 'Q6', family: 'text', source: 'named',
+    description: conditions.map(({ field, op, value }) => `${field} ${op} ${JSON.stringify(value)}`).join(` ${conditionsOp} `),
+    seed: null, oracleOnly: null, world, kind: 'text', conditions, conditionsOp, creates,
+  };
+}
+
+function textCases() {
+  const cases = [];
+  const add = (id, op, value, options) => cases.push(textCase(`notes-${id}`, [notesCondition(op, value)], options));
+  const values = {
+    is: ['coffee', 'COFFEE', '', 'caf\u00e9 \u00e9cole', '\u03bf\u03b4\u03bf\u03c2', "it's", 'first\nsecond'],
+    isNot: ['coffee', ''],
+    contains: ['coffee', 'CAFE', 'ecole', '%', '50%off', '50\\%', 'off?', 'off\\?', 'first%second', 'first?second', 'a?b', 'a??b', '^', '[b]', "it's", '\u03bf\u03b4\u03bf\u03c2'],
+    doesNotContain: ['coffee', '%', '50\\%'],
+    matches: ['^iced', 'BEANS', '^\\D$', '^\\d$', '(', '[', '*', '^$', 'beans$', 'first.second', 'first\\ssecond', '\\bcole', '\\w$', '^\\W', 'a[[]b', 'a.b', 'a..b', '^null$', '(?<=iced )coffee', "it's", '(coffee|tea)', '\\u0063offee', '\\p{l}', 'coffee{'],
+    hasTags: ['#lunch', 'lunch', '#Lunch', '##lunch', '#lunch #work', '#lunch#work', '#', '  ', '#a.b', '#$notes'],
+    hasAnyTag: ['#lunch', '#lunch #work', '#Lunch #a.b', '#'],
+  };
+  for (const [op, list] of Object.entries(values)) {
+    list.forEach((value, index) => add(`${op.toLowerCase()}-${index + 1}`, op, value, { creates: index === 0 }));
+  }
+  TEXT_FIELDS.forEach(field => add(`is-field-${field.replaceAll('_', '-').replaceAll('.', '-')}`, 'is', `$${field}`));
+  const named = {
+    'field-notes': '$notes', 'field-uppercase': '$Imported_Payee', 'field-imported-payee': '$imported_payee',
+    'field-payee-name': '$payee.name', 'field-category-group-name': '$category.group.name',
+    'dollar-alone': '$', 'no-such-field': '$nosuch', 'no-such-payee-field': '$payee.nosuch', 'no-such-path': '$nosuch.name',
+    'path-through-text': '$notes.name', 'field-amount': '$amount', 'field-date': '$date', 'field-cleared': '$cleared',
+    'field-category': '$category', 'field-id': '$id', 'field-error': '$error', 'field-schedule-amount-op': '$schedule._amountOp',
+    'field-with-space': '$ notes', 'colon-alone': ':', parameter: ':param',
+    'escaped-reference': '\\$notes', 'escaped-dollar': '\\$', 'escaped-dollar-inside': 'a\\$b', 'escaped-colon': '\\:param',
+    'colon-inside': 'x:param', 'dollar-inside': 'a$b',
+  };
+  for (const [id, value] of Object.entries(named)) {
+    const listed = value.startsWith('$') && TEXT_FIELDS.includes(value.slice(1));
+    for (const op of listed ? ['isNot', 'matches'] : ['is', 'isNot', 'matches']) add(`${op.toLowerCase()}-${id}`, op, value, { creates: op === 'is' && id === 'no-such-field' });
+  }
+  for (const id of ['field-notes', 'escaped-reference', 'parameter', 'escaped-colon']) {
+    for (const op of ['contains', 'doesNotContain', 'hasTags', 'hasAnyTag']) add(`${op.toLowerCase()}-${id}`, op, named[id]);
+  }
+  const checking = idCondition('account', 'is', 'acct-notes');
+  const food = idCondition('category', 'is', 'category-notes-food');
+  return [
+    ...cases,
+    textCase('notes-beside-category-and', [notesCondition('contains', 'coffee'), food]),
+    textCase('notes-beside-category-or', [notesCondition('hasTags', '#work'), food], { conditionsOp: 'or' }),
+    textCase('notes-reference-beside-category-or', [notesCondition('is', '$payee.name'), food], { conditionsOp: 'or' }),
+    textCase('notes-is-not-null-reference-beside-category-or', [notesCondition('isNot', '$imported_payee'), food], { conditionsOp: 'or' }),
+    textCase('notes-failing-beside-account-and', [checking, notesCondition('is', '$nosuch')]),
+    textCase('notes-failing-beside-account-or', [checking, notesCondition('is', ':param')], { conditionsOp: 'or' }),
+  ];
+}
+
 // ---------------------------------------------------------------- stored filters opened on the page
 
 // `dropped` is the author's intent: whether the condition list holds one Actual cannot build. The
@@ -580,6 +785,11 @@ function roundTripCases() {
       [account('acct-on-2'), account('acct-on-2')], [account('acct-on-2'), account('acct-on-1')], 'or'),
     roundTripCase('date-range-second-bound', 'query', [dateRange('2026-09-19')], [dateRange('2026-09-21')]),
     roundTripCase('amount-range-first-bound', 'query', [amountRange(-1500)], [amountRange(-500)]),
+    roundTripCase('notes-reference-kept', 'notes',
+      [notesCondition('is', '$Imported_Payee'), flag('cleared', true)], [notesCondition('is', '$Imported_Payee'), flag('cleared', false)]),
+    roundTripCase('notes-text-changed', 'notes', [notesCondition('contains', 'coffee')], [notesCondition('contains', 'bean')]),
+    roundTripCase('notes-add-tags', 'notes',
+      [idCondition('account', 'is', 'acct-notes')], [idCondition('account', 'is', 'acct-notes'), notesCondition('hasAnyTag', 'work #a.b')]),
   ];
 }
 
@@ -635,12 +845,12 @@ function uncategorizedCases() {
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'opened', 'roundtrip', 'selection', 'uncategorized'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'text', 'opened', 'roundtrip', 'selection', 'uncategorized'];
 
 export function buildPlan() {
   const cases = [
     ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
-    ...clearanceCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
+    ...clearanceCases(), ...textCases(), ...openedCases(), ...roundTripCases(), ...selectionCases(), ...uncategorizedCases(),
   ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }
@@ -697,6 +907,11 @@ export function expectationFailures(record, planCase) {
     if (filter.outcome !== 'created') failures.push(`filter-create ${filter.outcome}: ${filter.error}`);
     else if (JSON.stringify(filter.row?.conditions) !== JSON.stringify([planCase.condition])) failures.push('stored conditions differ from the authored condition');
     if (!filter.messages.every(message => message.dataset === 'transaction_filters')) failures.push('filter-create touched another dataset');
+  }
+  if (planCase.kind === 'text') {
+    if (record.compiled.errors.length > 0) failures.push(`compile errors: ${JSON.stringify(record.compiled.errors)}`);
+    if ((record.queryError === null) !== Array.isArray(record.physical?.ids)) failures.push('neither rows nor an error were recorded');
+    if (planCase.creates && record.filter?.outcome !== 'created') failures.push(`filter-create ${record.filter?.outcome}: ${record.filter?.error}`);
   }
   if (planCase.kind === 'opened') {
     if (record.filter.outcome !== 'created') failures.push(`filter-create ${record.filter.outcome}: ${record.filter.error}`);

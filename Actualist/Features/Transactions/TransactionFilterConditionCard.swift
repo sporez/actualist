@@ -7,7 +7,7 @@ enum TransactionFilterFocus: Hashable {
 }
 
 /// One condition of the filter editor. Date and amount have a switch; an
-/// account, payee or category condition is off while nothing is chosen, and
+/// account, payee, category or notes condition is off while nothing is chosen, and
 /// cleared and reconciled are off at Any.
 struct TransactionFilterConditionCard: View {
     @Environment(\.locale) private var locale
@@ -21,6 +21,7 @@ struct TransactionFilterConditionCard: View {
             case .date: dateContent
             case .amount: amountContent
             case .account, .payee, .category: identifierContent
+            case .notes: notesContent
             case .cleared, .reconciled: flagContent
             }
             if workflow.canRemove(draft) {
@@ -141,6 +142,31 @@ struct TransactionFilterConditionCard: View {
             .onSubmit { focus.wrappedValue = nil }
             .focused(focus, equals: focusValue)
             .reviewSheetFieldStyle()
+    }
+
+    // MARK: - Notes
+
+    @ViewBuilder
+    private var notesContent: some View {
+        heading
+        Picker("Notes condition", selection: $draft.notes.operation) {
+            ForEach(TransactionQueryNotesOperation.allCases, id: \.self) {
+                Text(RulePresentation.operationName($0.rawValue)).tag($0)
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("transaction-filter-operation-notes")
+        TextField("Notes", text: $draft.notes.text)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .submitLabel(.done)
+            .onSubmit { focus.wrappedValue = nil }
+            .focused(focus, equals: .text(draft.id))
+            .reviewSheetFieldStyle()
+            .accessibilityIdentifier("transaction-filter-text-notes")
+        if let explanation = draft.notes.explanation {
+            ReviewSheetFootnote(explanation)
+        }
     }
 
     // MARK: - Cleared and reconciled

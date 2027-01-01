@@ -58,10 +58,14 @@ const WORLD_TABLES = {
     'id, isParent, isChild, parent_id, acct, category, amount, description, notes, date, sort_order, tombstone, cleared, reconciled, starting_balance_flag, transferred_id',
 };
 
-async function dumpWorld() {
+// A world can name further columns and tables.
+async function dumpWorld(world) {
   const dump = {};
   for (const [table, columns] of Object.entries(WORLD_TABLES)) {
-    dump[table] = await db.all(`SELECT ${columns} FROM ${table} ORDER BY id`);
+    dump[table] = await db.all(`SELECT ${[columns, ...(world.columns?.[table] ?? [])].join(', ')} FROM ${table} ORDER BY id`);
+  }
+  for (const [table, columns] of Object.entries(world.columns ?? {})) {
+    if (!(table in dump)) dump[table] = await db.all(`SELECT ${columns.join(', ')} FROM ${table} ORDER BY ${columns[0]}`);
   }
   return dump;
 }
@@ -95,6 +99,7 @@ async function seedWorld(world) {
       [category.id, category.name],
     );
     db.runQuery('INSERT INTO category_mapping (id, transferId) VALUES (?, ?)', [category.id, category.id]);
+    if (category.tombstone) db.runQuery('UPDATE categories SET tombstone = 1 WHERE id = ?', [category.id]);
   }
   for (const mapping of world.categoryMappings) {
     db.runQuery('INSERT INTO category_mapping (id, transferId) VALUES (?, ?)', [mapping.id, mapping.targetID]);
@@ -124,6 +129,18 @@ async function seedWorld(world) {
         row.transferID ?? null,
       ],
     );
+  }
+  for (const [table, rows] of Object.entries(world.rows ?? {})) {
+    for (const row of rows) {
+      const columns = Object.keys(row);
+      db.runQuery(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+        columns.map(column => row[column]),
+      );
+    }
+  }
+  for (const [table, id, values] of world.updates ?? []) {
+    for (const [column, value] of Object.entries(values)) db.runQuery(`UPDATE ${table} SET ${column} = ? WHERE id = ?`, [value, id]);
   }
   await loadMappings();
 }
@@ -318,6 +335,19 @@ async function runCase(planCase) {
       compiled,
       ...(await familyResults(compiled.filters, planCase.conditionsOp === 'or' ? '$or' : '$and')),
     });
+  } else if (planCase.kind === 'text') {
+    const compiled = await compileConditions(planCase.conditions);
+    let result = { physical: null, grouped: null };
+    let queryError = null;
+    try {
+      result = await familyResults(compiled.filters, planCase.conditionsOp === 'or' ? '$or' : '$and');
+    } catch (caught) {
+      queryError = message(caught).split('\n')[0];
+    }
+    Object.assign(record, { conditions: planCase.conditions, conditionsOp: planCase.conditionsOp, compiled, queryError, ...result });
+    if (planCase.creates) {
+      record.filter = await createFilter([], { name: planCase.id, conditions: planCase.conditions, conditionsOp: planCase.conditionsOp });
+    }
   } else if (planCase.kind === 'opened') {
     const filter = await createFilter([], { name: planCase.id, conditions: planCase.conditions, conditionsOp: planCase.conditionsOp });
     const stored = await listFilters();
@@ -421,7 +451,7 @@ test('transaction query parity oracle contract', async () => {
     for (const planCase of plan.cases) {
       uuidState.next = 1;
       await seedWorld(plan.worlds[planCase.world]);
-      const dump = await dumpWorld();
+      const dump = await dumpWorld(plan.worlds[planCase.world]);
       if (!(planCase.world in worlds)) worlds[planCase.world] = dump;
       else expect(dump).toEqual(worlds[planCase.world]);
       records.push(normalizeMintedIDs(await runCase(planCase)));

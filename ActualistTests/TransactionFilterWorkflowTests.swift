@@ -25,6 +25,9 @@ struct TransactionFilterWorkflowTests {
         .name(.init(field: .payee, operation: .contains, text: "café")),
         .category(.notOneOf(["groceries"])),
         .name(.init(field: .category, operation: .doesNotContain, text: "food")),
+        .notes(.init(operation: .hasAnyTag, text: "#trip")),
+        .notes(.init(operation: .isEqual, text: "$Imported_Payee")),
+        .notes(.init(operation: .isNotEqual, text: "")),
         .flag(.cleared, true),
         .flag(.reconciled, false),
     ]
@@ -44,6 +47,31 @@ struct TransactionFilterWorkflowTests {
             conditionsOperation: "or", tombstone: false
         )
         #expect(reread.queryConditions == Self.editableConditions)
+    }
+
+    /// The editor and the saved filter say what the text means. Nothing is refused or rewritten.
+    @Test func notesTextThatNamesAFieldIsExplainedAndKept() throws {
+        let workflow = TransactionFilterWorkflow()
+        let index = try #require(workflow.drafts.firstIndex { $0.field == .notes })
+        #expect(workflow.validatedQueries() == [])
+        let cases: [(TransactionQueryNotesOperation, String, String?, String)] = [
+            (.contains, "$notes", nil, "Notes contains $notes"),
+            (.isEqual, "", "Shows transactions without notes.", "Notes is empty"),
+            (.isEqual, "$Imported_Payee", "Compares with each transaction’s imported payee.", "Notes is the same as the imported payee"),
+            (.matches, "$payee.name", "Uses each transaction’s payee name as the pattern.", "Notes matches the pattern in the payee name"),
+            (.isNotEqual, "$nosuch", "“$nosuch” does not name text a transaction can be compared with, so the list cannot be shown.", "Notes is not $nosuch"),
+        ]
+        for (operation, text, explanation, summary) in cases {
+            workflow.drafts[index].notes = TransactionFilterNotesDraft(operation: operation, text: text)
+            #expect(workflow.drafts[index].notes.explanation == explanation)
+            let condition = try #require(workflow.validatedConditions()?.first)
+            #expect(condition.query == .notes(.init(operation: operation, text: text)))
+            #expect(SavedTransactionFilterPresentation.conditionTexts(
+                condition.rule.map { [$0] }, options: nil, currency: .usd
+            ) == [summary])
+        }
+        let failing = SavedTransactionFilter.stored("failing", #"[{"field":"notes","op":"is","value":"$nosuch","type":"string"}]"#)
+        #expect(!failing.isSupported && SavedTransactionFilterPresentation.unusableText(failing)?.contains("$nosuch") == true)
     }
 
     @Test func untouchedDraftsAddNoConditionAndEachAddedDraftAddsOne() throws {

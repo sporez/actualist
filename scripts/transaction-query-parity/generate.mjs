@@ -99,6 +99,18 @@ const expectedSourceHashes = {
     '6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3',
   'packages/loot-core/src/shared/rules.ts':
     '234a3d19fee7406c82039dff5d2c27f70771e99fd25a6f5dae83d9d903798465',
+  'packages/loot-core/src/shared/tags.ts':
+    '77d79149d90a0123ed1883eb14b827cf4bea8fd05435f2bba827d18b0d081c1e',
+  'packages/loot-core/src/shared/unicodeLike.ts':
+    '25d4af9ed87d235923f71a4eb03bbfc049e1aad1eee015f866ea7e607cbf298b',
+  'packages/loot-core/src/shared/normalisation.ts':
+    'a3eb2322f8cce7ecf06a4c87aae444cf34ad4838140a76afd014af84dc047dfb',
+  'packages/loot-core/src/platform/server/sqlite/regexp.ts':
+    '2db65df42885ef3ce2078aa0de216832b602498a833c570d8cbec1e4764f12e7',
+  'packages/loot-core/src/server/schedules/app.ts':
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
+  'packages/desktop-client/src/components/reports/graphs/showActivity.ts':
+    '43c519f835baef6a0ec3e9cb9efcdf9cb01ca2a28f3e2d223f848e520a6b283d',
 };
 
 if (!hasOracleRoot()) {

@@ -146,7 +146,7 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== plan.cases.lengt
     if (planCase.kind === 'filter-create') {
       if (!sameJSON(record.baseline, planCase.baseline) || !sameJSON(record.candidate, planCase.candidate)) note(`${where}: payloads differ from the plan`);
     }
-    if (['conditions', 'opened', 'uncategorized'].includes(planCase.kind)
+    if (['conditions', 'text', 'opened', 'uncategorized'].includes(planCase.kind)
       && (!sameJSON(record.conditions, planCase.conditions) || record.conditionsOp !== planCase.conditionsOp)) note(`${where}: conditions differ from the plan`);
     if (planCase.kind === 'selection' && !sameJSON(record.planned, planCase.steps)) note(`${where}: steps differ from the plan`);
     if (planCase.kind === 'split-modes' && !sameJSON(record.order, planCase.order)) note(`${where}: order differs from the plan`);

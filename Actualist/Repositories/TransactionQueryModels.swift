@@ -178,6 +178,32 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
     }
 }
 
+enum TransactionQueryNotesOperation: String, CaseIterable, Hashable, Sendable {
+    case isEqual = "is"
+    case isNotEqual = "isNot"
+    case contains
+    case doesNotContain
+    case matches
+    case hasAllTags = "hasTags"
+    case hasAnyTag
+}
+
+/// A comparison with the row's own notes.
+struct TransactionQueryNotesCondition: Hashable, Sendable {
+    let operation: TransactionQueryNotesOperation
+    /// As stored. Actual ignores its case, except in tags.
+    let text: String
+
+    /// What `is`, `isNot` and `matches` compare with. The others never read their text as anything else,
+    /// so it is nil for them. Actual lowercases the text first, a pattern and a field's name included.
+    var operand: ActualTextOperand? {
+        switch operation {
+        case .isEqual, .isNotEqual, .matches: ActualTextOperand(text.actualLowercased)
+        case .contains, .doesNotContain, .hasAllTags, .hasAnyTag: nil
+        }
+    }
+}
+
 /// A yes-or-no column of the transaction. A stored null is neither.
 enum TransactionQueryFlag: String, CaseIterable, Hashable, Sendable {
     case cleared
@@ -194,6 +220,7 @@ enum TransactionQueryCondition: Hashable, Sendable {
     case payee(TransactionQueryIDCondition)
     case category(TransactionQueryIDCondition)
     case name(TransactionQueryNameCondition)
+    case notes(TransactionQueryNotesCondition)
     /// The row's account is on (`true`) or off budget.
     case accountOnBudget(Bool)
     case flag(TransactionQueryFlag, Bool)
@@ -202,6 +229,12 @@ enum TransactionQueryCondition: Hashable, Sendable {
     /// The row's live payee is a transfer payee (`payee.transfer_acct`), which is how
     /// Actual's cash-flow report separates transfers.
     case transferPayee(Bool)
+
+    /// The text Actual's query fails on. A list with such a condition shows an error, never no rows.
+    var failingText: String? {
+        guard case .notes(let condition) = self, case .failing? = condition.operand else { return nil }
+        return condition.text
+    }
 
     fileprivate var canonicalKey: String {
         switch self {
@@ -217,6 +250,8 @@ enum TransactionQueryCondition: Hashable, Sendable {
             return "amount|\(condition.operation.rawValue)|\(condition.direction.rawValue)|\(condition.value)"
         case .name(let condition):
             return "\(condition.field.rawValue)|\(condition.operation.rawValue)|\(condition.text)"
+        case .notes(let condition):
+            return "notes|\(condition.operation.rawValue)|\(condition.text)"
         case .accountOnBudget(let isOnBudget):
             return "account|onBudget|\(isOnBudget)"
         case .flag(let flag, let isSet):

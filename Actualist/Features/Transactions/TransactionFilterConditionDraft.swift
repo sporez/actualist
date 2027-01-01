@@ -6,6 +6,7 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
     case account
     case payee
     case category
+    case notes
     case cleared
     case reconciled
 
@@ -18,6 +19,7 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
         case .account: "building.2"
         case .payee: "person.crop.circle"
         case .category: "square.grid.2x2"
+        case .notes: "note.text"
         case .cleared: "checkmark.circle"
         case .reconciled: "lock"
         }
@@ -53,6 +55,7 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
     var date = TransactionFilterDateDraft()
     var amount = TransactionFilterAmountDraft()
     var identifier = TransactionFilterIdentifierDraft()
+    var notes = TransactionFilterNotesDraft()
     /// Yes, no, or nil for any.
     var flag: Bool?
     /// The filter's condition this row edits. Nil for one added here.
@@ -95,6 +98,9 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
                   let identifier = TransactionFilterIdentifierDraft(name) else { return nil }
             self.init(field: field)
             self.identifier = identifier
+        case .notes(let notes):
+            self.init(field: .notes)
+            self.notes = TransactionFilterNotesDraft(operation: notes.operation, text: notes.text)
         case .accountOnBudget(let isOnBudget):
             self.init(field: .account)
             identifier.operation = isOnBudget ? .isOnBudget : .isOffBudget
@@ -119,8 +125,33 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
         case .date: try date.condition()
         case .amount: try amount.condition(currency: currency)
         case .account, .payee, .category: try identifier.condition(field: field)
+        case .notes: notes.condition.map { .notes($0) }
         case .cleared: flag.map { .flag(.cleared, $0) }
         case .reconciled: flag.map { .flag(.reconciled, $0) }
+        }
+    }
+}
+
+struct TransactionFilterNotesDraft: Hashable {
+    var operation: TransactionQueryNotesOperation = .contains
+    var text = ""
+
+    /// Nil while there is nothing to compare with. Empty text is a value only for "is" and "is not".
+    var condition: TransactionQueryNotesCondition? {
+        guard !text.isEmpty || operation == .isEqual || operation == .isNotEqual else { return nil }
+        return TransactionQueryNotesCondition(operation: operation, text: text)
+    }
+
+    /// What the text means, where that is not plain from the text itself.
+    var explanation: String? {
+        switch (operation, condition?.operand) {
+        case (.isEqual, .text("")?): "Shows transactions without notes."
+        case (.isNotEqual, .text("")?): "Leaves out transactions whose notes are empty."
+        case (.matches, .field(let field)?): "Uses each transaction’s \(field.title) as the pattern."
+        case (_, .field(let field)?): "Compares with each transaction’s \(field.title)."
+        case (_, .failing(let text)?): "“\(text)” does not name text a transaction can be compared with, so the list cannot be shown."
+        case (.hasAllTags, _), (.hasAnyTag, _): "Separate tags with spaces. Upper and lower case count."
+        default: nil
         }
     }
 }
@@ -406,7 +437,7 @@ struct TransactionFilterIdentifierDraft: Hashable {
         case .account: return .account(ids)
         case .payee: return .payee(ids)
         case .category: return .category(ids)
-        case .date, .amount, .cleared, .reconciled: return nil
+        case .date, .amount, .notes, .cleared, .reconciled: return nil
         }
     }
 }

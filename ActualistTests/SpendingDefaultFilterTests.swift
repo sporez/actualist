@@ -16,7 +16,7 @@ struct SpendingDefaultFilterTests {
             ('on-budget', 'On Budget', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 0),
             ('deleted', 'Deleted', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 1),
             ('savings', 'Savings', '[{"field":"account","op":"is","value":"savings","type":"id"}]', 'and', 0),
-            ('unsupported', 'Unsupported', '[{"field":"notes","op":"contains","value":"trip","type":"string"}]', 'and', 0);
+            ('unsupported', 'Unsupported', '[{"field":"notes","op":"hasTags","value":"trip","type":"string","customName":"Tag: trip","queryFilter":{"$and":[]}}]', 'and', 0);
         INSERT INTO transactions (id, acct, date, amount, cleared, tombstone) VALUES
             ('on', 'savings', 20260702, -200, 1, 0), ('off', 'tracking', 20260701, -300, 1, 0);
         """

@@ -4,6 +4,8 @@ enum SavedTransactionFilterCompatibility: Hashable, Sendable {
     case supported
     /// Every condition is one Actual runs, and Actualist cannot run one of them.
     case unsupported(String)
+    /// Every condition is known, and Actual's query fails on one of them (`TransactionQueryCondition.failingText`).
+    case failing(String)
     /// The stored data, or one of its conditions, is not a filter Actual can build.
     case unreadable(String)
 }
@@ -22,6 +24,8 @@ struct SavedTransactionFilter: Identifiable, Hashable, Sendable {
     let compatibility: SavedTransactionFilterCompatibility
 
     var isSupported: Bool { compatibility == .supported }
+    /// Whether these conditions can be saved. Actual also saves ones its query then fails on.
+    var isStorable: Bool { if case .failing = compatibility { true } else { isSupported } }
     var queryConditions: [TransactionQueryCondition]? { filterConditions?.map(\.query) }
 }
 
@@ -128,6 +132,8 @@ extension RuleCondition {
             self.init(savedIDCondition: id, field: "payee")
         case .category(let id):
             self.init(savedIDCondition: id, field: "category")
+        case .notes(let notes):
+            self.init(field: "notes", operation: notes.operation.rawValue, value: .string(notes.text), type: "string")
         case .flag(let flag, let isSet):
             self.init(field: flag.rawValue, operation: "is", value: .bool(isSet), type: "boolean")
         case .transfer, .transferPayee:
@@ -274,6 +280,8 @@ extension SavedTransactionFilter {
             compatibility = .unreadable("Actual cannot build a condition")
         } else if conditions.count != stored.count {
             compatibility = .unsupported("Condition is not supported by transaction filters")
+        } else if let text = conditions.lazy.compactMap(\.query.failingText).first {
+            compatibility = .failing(text)
         } else {
             compatibility = .supported
         }
@@ -366,6 +374,12 @@ extension TransactionQueryCondition {
         if let flag = TransactionQueryFlag(rawValue: field) {
             guard condition.operation == "is", case .bool(let isSet) = condition.value else { return nil }
             self = .flag(flag, isSet)
+            return
+        }
+        if field == "notes" {
+            guard let operation = TransactionQueryNotesOperation(rawValue: condition.operation),
+                  case .string(let text) = condition.value else { return nil }
+            self = .notes(TransactionQueryNotesCondition(operation: operation, text: text))
             return
         }
         guard ["account", "description", "category"].contains(field) else { return nil }
