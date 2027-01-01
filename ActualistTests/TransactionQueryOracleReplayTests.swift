@@ -411,8 +411,7 @@ struct TransactionQueryOracleReplayTests {
 
     @Test(arguments: queryCaseIDs)
     func replaysQueryCase(caseID: String) async throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "physical")
-        let entry = try cases.entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let world = try Self.world(named: OracleJSON.string(entry, "world"))
         let actual = try await TransactionQueryOracleReplay.replayQuery(
             entry, world: world, makeDirectory: Self.makeDirectory
@@ -422,16 +421,14 @@ struct TransactionQueryOracleReplayTests {
 
     @Test(arguments: savedFilterCaseIDs)
     func replaysSavedFilterCase(caseID: String) async throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "filter")
-        let entry = try cases.entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let actual = try await TransactionQueryOracleReplay.replayFilterCase(entry, makeDirectory: Self.makeDirectory)
         Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedFilterCase(entry), actual: actual)
     }
 
     @Test(arguments: splitModeCaseIDs)
     func replaysSplitModeCase(caseID: String) async throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "results")
-        let entry = try cases.entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let world = try Self.world(named: OracleJSON.string(entry, "world"))
         let actual = try await TransactionQueryOracleReplay.replaySplitModes(
             entry, world: world, makeDirectory: Self.makeDirectory
@@ -441,8 +438,7 @@ struct TransactionQueryOracleReplayTests {
 
     @Test(arguments: displayCaseIDs)
     func replaysDisplayCase(caseID: String) async throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rows")
-        let entry = try cases.entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let world = try Self.world(named: OracleJSON.string(entry, "world"))
         let actual = try await TransactionQueryOracleReplay.replayDisplay(
             entry, world: world, makeDirectory: Self.makeDirectory
@@ -460,7 +456,7 @@ struct TransactionQueryOracleReplayTests {
     /// The pickers of More Filters offer what the web's do, whichever kind of budget it is.
     @Test(arguments: [nil, "envelope", "tracking"])
     func offersTheSameCategoriesAndGroups(budgetType: String?) async throws {
-        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "groupIDs").entry(Self.choicesCaseID)
+        let entry = try Self.cases.get().entry(Self.choicesCaseID)
         let choices = try await TransactionQueryOracleReplay.categoryChoices(
             world: Self.world(named: OracleJSON.string(entry, "world")), budgetType: budgetType, makeDirectory: Self.makeDirectory
         )
@@ -472,7 +468,7 @@ struct TransactionQueryOracleReplayTests {
     /// no rows instead.
     @Test(arguments: TransactionQueryTextCases.ids)
     func replaysTextCase(caseID: String) async throws {
-        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "compiled").entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let actual = try await TransactionQueryOracleReplay.replayText(
             entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
         )
@@ -505,8 +501,7 @@ struct TransactionQueryOracleReplayTests {
 
     @Test(arguments: roundTripCaseIDs)
     func replaysRoundTripCase(caseID: String) async throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "stored")
-        let entry = try cases.entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let actual = try await TransactionQueryOracleReplay.replayRoundTrip(
             entry, world: Self.world(named: OracleJSON.string(entry, "world")),
             edit: try #require(Self.roundTripEdits[caseID]), makeDirectory: Self.makeDirectory
@@ -518,7 +513,7 @@ struct TransactionQueryOracleReplayTests {
     /// Filters does here. `TransactionFilterReplacementTests` covers quick filters.
     @Test(arguments: selectionCaseIDs)
     func replaysSelectionCase(caseID: String) async throws {
-        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "steps").entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let expected = try TransactionQueryOracleReplay.expectedSelection(entry)
         let (steps, deletions) = try await TransactionQueryOracleReplay.replaySelection(
             entry, planned: OracleJSON.objects(entry["planned"], "planned"),
@@ -552,7 +547,7 @@ struct TransactionQueryOracleReplayTests {
 
     @Test(arguments: uncategorizedCaseIDs)
     func replaysUncategorizedCase(caseID: String) async throws {
-        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "page").entry(caseID)
+        let entry = try Self.cases.get().entry(caseID)
         let actual = try await TransactionQueryOracleReplay.replayUncategorized(
             entry, world: Self.world(named: OracleJSON.string(entry, "world")), makeDirectory: Self.makeDirectory
         )
@@ -563,7 +558,7 @@ struct TransactionQueryOracleReplayTests {
     private static func opened(
         _ caseID: String, renaming: [String: String] = [:]
     ) async throws -> (expected: OracleValue, actual: OracleValue) {
-        let entry = try OracleFixtureCases(domain: domain, fileName: fileName, outputKey: "page").entry(caseID)
+        let entry = try cases.get().entry(caseID)
         let actual = try await TransactionQueryOracleReplay.replayOpened(
             entry, world: world(named: OracleJSON.string(entry, "world")), renaming: renaming, makeDirectory: makeDirectory
         )
@@ -572,8 +567,7 @@ struct TransactionQueryOracleReplayTests {
 
     @Test func partitionsEveryTransactionQueryFixtureCase() throws {
         let manifest = try OracleManifest(domain: Self.domain, manifestName: Self.manifestName, fileName: Self.fileName)
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "physical")
-        let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs)
+        let problems = manifest.partitionProblems(fixtureIDs: try Self.cases.get().ids, replayed: Self.replayedCaseIDs)
         #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
         #expect(manifest.oracleOnly.isEmpty)
     }
@@ -617,6 +611,13 @@ struct TransactionQueryOracleReplayTests {
     }
 
     // MARK: - Fixture access
+
+    /// The fixture's cases by ID, never changed once built. Building them checks the ID of every case, so
+    /// the suite does it once and not again for each case. A fixture that cannot be read fails every case.
+    /// Replays read their outputs from the whole entry; `outputKey` only matters to `expected(_:)`, unused here.
+    private static let cases = Result {
+        try OracleFixtureCases(domain: domain, fileName: fileName, outputKey: "physical")
+    }
 
     private static func loadRoot() throws -> [String: Any] {
         let url = try ParityOraclePin.fixtureURL(domain).appending(path: fileName)
