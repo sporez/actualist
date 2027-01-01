@@ -101,9 +101,9 @@ struct ReportExplorerView: View {
                 Button {
                     isFilterPresented = true
                 } label: {
-                    Image(systemName: viewModel.activeFilterCount == 0
-                        ? "line.3.horizontal.decrease"
-                        : "line.3.horizontal.decrease.circle.fill")
+                    Image(systemName: viewModel.hasActiveFilters
+                        ? "line.3.horizontal.decrease.circle.fill"
+                        : "line.3.horizontal.decrease")
                 }
                 .accessibilityLabel("Report filters")
                 .accessibilityValue(viewModel.activeFilterTitle ?? "")

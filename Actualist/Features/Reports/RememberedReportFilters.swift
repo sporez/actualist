@@ -1,9 +1,9 @@
 import Foundation
 
 /// The filters one report opens with, kept on this device for one budget and one report card.
-struct RememberedReportFilters: Codable, Equatable, Sendable {
+struct RememberedReportFilters: Codable, Hashable, Sendable {
     /// The filters as last applied. A selection is nil while it is everything.
-    private struct Choices: Codable, Equatable {
+    private struct Choices: Codable, Hashable {
         let accountIDs: [String]?
         let categoryIDs: [String]?
         let includesOffBudget: Bool
@@ -41,6 +41,19 @@ struct RememberedReportFilters: Codable, Equatable, Sendable {
             includesUncategorized: choices.includesUncategorized,
             transfers: choices.transfers,
             transferRule: defaults.transferRule
+        )
+    }
+
+    /// The remembered filters as the budget's current accounts and categories allow.
+    func filters(
+        for metric: ReportExplorerMetric,
+        defaults: ReportExplorerFilters,
+        catalog: ReportExplorerFilterCatalog
+    ) -> ReportExplorerFilters {
+        filters(
+            defaults: defaults,
+            accountIDs: Set(catalog.accounts.map(\.id)),
+            categoryIDs: Set(catalog.categories(for: metric).map(\.id))
         )
     }
 
@@ -94,4 +107,13 @@ struct RememberedReportFilters: Codable, Equatable, Sendable {
 protocol ReportFilterMemory: AnyObject {
     func rememberedReportFilters(for card: ReportCardKind, budgetID: String) -> RememberedReportFilters?
     func setRememberedReportFilters(_ remembered: RememberedReportFilters?, for card: ReportCardKind, budgetID: String)
+}
+
+extension ReportFilterMemory {
+    /// What every card of `budgetID` remembers; a card that remembers nothing is left out.
+    func rememberedReportFilters(budgetID: String) -> [ReportCardKind: RememberedReportFilters] {
+        ReportCardKind.allCases.reduce(into: [:]) { filters, card in
+            filters[card] = rememberedReportFilters(for: card, budgetID: budgetID)
+        }
+    }
 }

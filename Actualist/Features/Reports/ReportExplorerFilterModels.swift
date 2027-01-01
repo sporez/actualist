@@ -46,6 +46,17 @@ struct ReportExplorerFilters: Hashable, Sendable {
             includesUncategorized: true
         )
     }
+
+    /// Whether these filters change a `metric` report from `defaults`. A filter the metric does not
+    /// have never counts.
+    func differ(from defaults: Self, for metric: ReportExplorerMetric) -> Bool {
+        if accounts != defaults.accounts || includesOffBudget != defaults.includesOffBudget { return true }
+        if metric.supportsCategoryFilters, categories != defaults.categories { return true }
+        if metric.supportsActivityVisibility,
+           includesHiddenCategories != defaults.includesHiddenCategories
+            || includesUncategorized != defaults.includesUncategorized { return true }
+        return metric.supportsTransferFilter && transfers != defaults.transfers
+    }
 }
 
 struct ReportExplorerAccountFilterOption: Identifiable, Hashable, Sendable {

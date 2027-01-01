@@ -93,20 +93,7 @@ final class ReportExplorerViewModel {
               case .transactions(let request) = drilldown else { return nil }
         return request
     }
-    var activeFilterCount: Int {
-        let filters = query.filters
-        let defaults = defaultFilters
-        var count = 0
-        if filters.accounts != defaults.accounts { count += 1 }
-        if query.metric.supportsCategoryFilters, filters.categories != defaults.categories { count += 1 }
-        if filters.includesOffBudget != defaults.includesOffBudget { count += 1 }
-        if query.metric.supportsActivityVisibility,
-           filters.includesHiddenCategories != defaults.includesHiddenCategories { count += 1 }
-        if query.metric.supportsActivityVisibility,
-           filters.includesUncategorized != defaults.includesUncategorized { count += 1 }
-        if query.metric.supportsTransferFilter, filters.transfers != defaults.transfers { count += 1 }
-        return count
-    }
+    var hasActiveFilters: Bool { filters.differ(from: defaultFilters, for: query.metric) }
 
     func selectPreset(_ preset: ReportExplorerRangePreset, now: Date = ReportClock.now) {
         guard !usesComparisonMonthSelection else { return }
@@ -200,8 +187,8 @@ final class ReportExplorerViewModel {
 
     /// What the report shows while its filters differ from the card's; nil otherwise.
     var activeFilterTitle: String? {
-        guard activeFilterCount > 0 else { return nil }
-        return "\(remembersFilters ? "Remembered Filters" : "Filters"): \(activeFilterCount)"
+        guard hasActiveFilters else { return nil }
+        return remembersFilters ? "Remembered Filters" : "Filters"
     }
 
     func load(using appState: AppState) async {
@@ -328,11 +315,7 @@ final class ReportExplorerViewModel {
     /// The remembered filters as this budget's accounts and categories allow, once per restore.
     private func currentFilters(in catalog: ReportExplorerFilterCatalog) -> ReportExplorerFilters? {
         defer { uncheckedFilters = nil }
-        return uncheckedFilters?.filters(
-            defaults: defaultFilters,
-            accountIDs: Set(catalog.accounts.map(\.id)),
-            categoryIDs: Set(catalog.categories(for: query.metric).map(\.id))
-        )
+        return uncheckedFilters?.filters(for: query.metric, defaults: defaultFilters, catalog: catalog)
     }
 
     /// For a load about to read them; `updateQuery` would ask for another one.

@@ -14,6 +14,7 @@ final class ReportsViewModel {
     private(set) var snapshot: ReportsDashboardSnapshot?
     private(set) var displaySnapshot: ReportsDashboardSnapshot?
     private var snapshotOpening: ReportExplorerSessionIdentity?
+    @ObservationIgnored private var snapshotFilters: [ReportCardKind: RememberedReportFilters] = [:]
     var snapshotBudgetID: String? { snapshotOpening?.budgetID }
     private(set) var range: ReportDateRange?
     private(set) var isLoading = true
@@ -32,6 +33,11 @@ final class ReportsViewModel {
         appState.settings.selectedBudgetID.map { appState.reportsRepository.reportExplorerSessionIdentity(budgetID: $0) }
     }
 
+    /// What the open budget's cards remember; the dashboard loads again when it changes.
+    static func rememberedFilters(using appState: AppState) -> [ReportCardKind: RememberedReportFilters] {
+        appState.settings.selectedBudgetID.map { appState.rememberedReportFilters(budgetID: $0) } ?? [:]
+    }
+
     func load(using appState: AppState, now: Date = ReportClock.now) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
             errorMessage = "No budget is open. Open a budget to see reports."
@@ -42,6 +48,7 @@ final class ReportsViewModel {
         await load(
             budgetID: budgetID,
             repository: repository,
+            rememberedFilters: appState.rememberedReportFilters(budgetID: budgetID),
             privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
             currency: appState.localFirstStore.budgetCurrency(budgetID: budgetID),
             now: now
@@ -82,6 +89,7 @@ final class ReportsViewModel {
     func load(
         budgetID: String,
         repository: any ReportsRepositoryProtocol,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters] = [:],
         privacyModeEnabled: Bool,
         currency: BudgetCurrency = .usd,
         now: Date
@@ -100,20 +108,25 @@ final class ReportsViewModel {
         self.currency = currency
         errorMessage = nil
 
-        if let cached = repository.cachedReportsDashboard(budgetID: budgetID, range: requestedRange) {
-            apply(cached, opening: opening)
+        if let cached = repository.cachedReportsDashboard(
+            budgetID: budgetID, range: requestedRange, rememberedFilters: rememberedFilters
+        ) {
+            apply(cached, opening: opening, filters: rememberedFilters)
         }
 
         isLoading = snapshot == nil
         do {
-            let fresh = try await repository.refreshReportsDashboard(budgetID: budgetID, range: requestedRange)
+            let fresh = try await repository.refreshReportsDashboard(
+                budgetID: budgetID, range: requestedRange, rememberedFilters: rememberedFilters
+            )
             guard loadGeneration.isCurrent(request, requiringNotCancelled: false),
                   repository.reportExplorerSessionIdentity(budgetID: budgetID) == opening else { return }
-            apply(fresh, opening: opening)
+            apply(fresh, opening: opening, filters: rememberedFilters)
         } catch {
             guard loadGeneration.isCurrent(request, requiringNotCancelled: false),
                   repository.reportExplorerSessionIdentity(budgetID: budgetID) == opening else { return }
-            if snapshot == nil {
+            // Cards that still count the earlier filters must not pass for the ones just applied.
+            if snapshot == nil || snapshotFilters != rememberedFilters {
                 errorMessage = error.userFacingMessage
             }
             isLoading = false
@@ -226,8 +239,13 @@ final class ReportsViewModel {
             .reduce(0) { max($0, max($1.income.magnitude, $1.expenses.magnitude)) } ?? 0
     }
 
-    private func apply(_ snapshot: ReportsDashboardSnapshot, opening: ReportExplorerSessionIdentity) {
+    private func apply(
+        _ snapshot: ReportsDashboardSnapshot,
+        opening: ReportExplorerSessionIdentity,
+        filters: [ReportCardKind: RememberedReportFilters]
+    ) {
         snapshotOpening = opening
+        snapshotFilters = filters
         self.snapshot = snapshot
         displaySnapshot = sanitized(snapshot)
     }
@@ -327,7 +345,8 @@ final class ReportsViewModel {
             ),
             transactionCalendar: calendar,
             calendarTransfers: snapshot.calendarTransfers,
-            calendarFirstWeekdayIndex: snapshot.calendarFirstWeekdayIndex
+            calendarFirstWeekdayIndex: snapshot.calendarFirstWeekdayIndex,
+            filteredCards: snapshot.filteredCards
         )
     }
 

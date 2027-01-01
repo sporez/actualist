@@ -148,6 +148,8 @@ struct ReportsDashboardSnapshot: Equatable, Sendable {
     var calendarTransfers: ReportTransferFilter = .all
     /// Actual's synced `firstDayOfWeekIdx` (0 Sunday ... 6 Saturday); the calendar report starts its weeks here.
     var calendarFirstWeekdayIndex = 0
+    /// The cards above that count their remembered filters instead of their defaults.
+    var filteredCards: Set<ReportCardKind> = []
 }
 
 struct ReportDailyActivity: Equatable, Sendable {

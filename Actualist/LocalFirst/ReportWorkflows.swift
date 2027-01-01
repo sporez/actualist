@@ -1,14 +1,21 @@
 import Foundation
 import Observation
 
+/// What one cached dashboard counts.
+private struct ReportDashboardKey: Hashable {
+    let range: ReportDateRange
+    let rememberedFilters: [ReportCardKind: RememberedReportFilters]
+}
+
 @MainActor
 @Observable
 final class ReportCacheState {
-    fileprivate var snapshots: [ReportDateRange: ReportsDashboardSnapshot] = [:]
-    @ObservationIgnored fileprivate var reads: [ReportDateRange: CacheReadOrder] = [:]
+    fileprivate var snapshots: [ReportDashboardKey: ReportsDashboardSnapshot] = [:]
+    @ObservationIgnored fileprivate var reads: [ReportDashboardKey: CacheReadOrder] = [:]
 }
 
-/// Dashboard and Shortcut reads share the opening's cache. Explorer and drilldown reads are uncached.
+/// Dashboard and Shortcut reads share the opening's cache. Shortcuts pass no remembered filters, so
+/// they never read a filtered dashboard. Explorer and drilldown reads are uncached.
 @MainActor
 final class ReportWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -30,27 +37,33 @@ final class ReportWorkflows {
 
     func cachedReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters] = [:]
     ) -> ReportsDashboardSnapshot? {
-        try? BudgetSession.require(store.session, for: budgetID).reports.snapshots[range]
+        let key = ReportDashboardKey(range: range, rememberedFilters: rememberedFilters)
+        return try? BudgetSession.require(store.session, for: budgetID).reports.snapshots[key]
     }
 
     func refreshReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters] = [:]
     ) async throws -> ReportsDashboardSnapshot {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let database = opening.database
         let cache = opening.reports
         let revision = store.cachePublicationRevision
-        let ticket = cache.reads[range, default: CacheReadOrder()].begin()
-        let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
+        let key = ReportDashboardKey(range: range, rememberedFilters: rememberedFilters)
+        let ticket = cache.reads[key, default: CacheReadOrder()].begin()
+        let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(
+            range: range, rememberedFilters: rememberedFilters, in: database
+        )
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.reportsDashboard)
         #endif
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-        if revision == store.cachePublicationRevision, cache.reads[range]?.accept(ticket) == true {
-            cache.snapshots[range] = snapshot
+        if revision == store.cachePublicationRevision, cache.reads[key]?.accept(ticket) == true {
+            cache.snapshots[key] = snapshot
         }
         return snapshot
     }

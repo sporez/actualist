@@ -52,6 +52,9 @@ struct ReportsView: View {
             .onChange(of: appState.dataRevision(of: ReportsViewModel.followedCaches)) { _, revision in
                 Task { await viewModel.followChange(revision, using: appState) }
             }
+            .onChange(of: ReportsViewModel.rememberedFilters(using: appState)) {
+                Task { await viewModel.load(using: appState) }
+            }
             .onChange(of: appState.selectedTab) { _, tab in
                 guard tab == .reports, viewModel.displaySnapshot != nil else { return }
                 Task { await viewModel.followChange(appState.dataRevision(of: ReportsViewModel.followedCaches), using: appState) }
@@ -147,6 +150,7 @@ private struct ReportCard<Content: View>: View {
     let subtitle: String
     let headline: String?
     let tone: ReportValueTone
+    let isFiltered: Bool
     let content: Content
 
     init(
@@ -154,12 +158,14 @@ private struct ReportCard<Content: View>: View {
         subtitle: String,
         headline: String?,
         tone: ReportValueTone,
+        isFiltered: Bool,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
         self.headline = headline
         self.tone = tone
+        self.isFiltered = isFiltered
         self.content = content()
     }
 
@@ -167,9 +173,17 @@ private struct ReportCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(ActualistTypography.sectionTitle(for: density))
-                        .foregroundStyle(ActualistTheme.primaryText)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(title)
+                            .font(ActualistTypography.sectionTitle(for: density))
+                            .foregroundStyle(ActualistTheme.primaryText)
+                        if isFiltered {
+                            Image(systemName: "line.3.horizontal.decrease")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ActualistTheme.secondaryText)
+                                .accessibilityLabel("Filtered")
+                        }
+                    }
                     Text(subtitle)
                         .font(ActualistTypography.rowLabel(for: density))
                         .foregroundStyle(ActualistTheme.secondaryText)
@@ -211,7 +225,8 @@ private struct NetWorthReportCard: View {
             title: "Net Worth",
             subtitle: viewModel.netWorthSubtitle,
             headline: viewModel.netWorthHeadline,
-            tone: .neutral
+            tone: .neutral,
+            isFiltered: snapshot.filteredCards.contains(.netWorth)
         ) {
             HStack {
                 Spacer()
@@ -254,7 +269,8 @@ private struct CashFlowReportCard: View {
             title: "Cash Flow",
             subtitle: viewModel.cashFlowSubtitle,
             headline: viewModel.cashFlowHeadline,
-            tone: viewModel.cashFlowTone
+            tone: viewModel.cashFlowTone,
+            isFiltered: snapshot.filteredCards.contains(.cashFlow)
         ) {
             Chart {
                 BarMark(
@@ -306,7 +322,8 @@ private struct MonthComparisonReportCard: View {
             title: "This Month",
             subtitle: viewModel.monthComparisonSubtitle,
             headline: viewModel.monthComparisonHeadline,
-            tone: viewModel.monthComparisonTone
+            tone: viewModel.monthComparisonTone,
+            isFiltered: snapshot.filteredCards.contains(.monthComparison)
         ) {
             Chart(snapshot.monthComparison.points) { point in
                 if let current = point.current {
@@ -337,7 +354,8 @@ private struct BudgetOverviewReportCard: View {
             title: "Budget Overview",
             subtitle: viewModel.budgetOverviewSubtitle,
             headline: viewModel.budgetOverviewHeadline,
-            tone: viewModel.budgetOverviewTone
+            tone: viewModel.budgetOverviewTone,
+            isFiltered: snapshot.filteredCards.contains(.budgetOverview)
         ) {
             Chart {
                 ForEach(snapshot.budgetOverview.actualPoints) { point in
@@ -370,7 +388,8 @@ private struct ThreeMonthAverageReportCard: View {
             title: "3-Month Average",
             subtitle: viewModel.threeMonthAverageSubtitle,
             headline: viewModel.threeMonthAverageHeadline,
-            tone: viewModel.threeMonthAverageTone
+            tone: viewModel.threeMonthAverageTone,
+            isFiltered: snapshot.filteredCards.contains(.threeMonthAverage)
         ) {
             Chart(snapshot.threeMonthAverage.points) { point in
                 if let current = point.current {
@@ -403,7 +422,8 @@ private struct TransactionCalendarReportCard: View {
             title: "Transaction Calendar",
             subtitle: viewModel.calendarRangeTitle,
             headline: nil,
-            tone: .neutral
+            tone: .neutral,
+            isFiltered: snapshot.filteredCards.contains(.transactionCalendar)
         ) {
             ForEach(snapshot.transactionCalendar) { month in
                 VStack(alignment: .leading, spacing: 9) {
