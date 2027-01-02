@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 26 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 37 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
@@ -47,6 +47,7 @@ calls `undo()` once per undoable call:
 | move | `mobile/budget/ExpenseCategoryListItem.tsx` -> `useBudgetActions` | `budget/transfer-category {month, amount, from, to, currencyCode}` |
 | create | `mobile/transactions/TransactionEdit.tsx` (`onSave`, `realizeTempTransactions`, `diffItems`) | `transactions-batch-update {added, deleted, updated, learnCategories: true}` |
 | edit | `PayeeAutocomplete.tsx` (`handleSelect`), `payees/mutations.ts`, then `TransactionEdit.tsx` `onSave` | `payee-create {name}`, then `transactions-batch-update {updated: [{id, amount, payee}], learnCategories: true}`; two undo steps |
+| edit-to-transfer | `TransactionEdit.tsx` `onSave` after an account is picked as the payee, on a plain row with a category, without one, with a merged one (`input.references`), and with the other account off budget (`input.offBudget`) | `transactions-batch-update {updated: [{id, payee}], learnCategories: true}`; `transfer.ts` adds the other leg |
 | delete | `TransactionEdit.tsx` `onDelete` (`deleteTransaction` from `shared/transactions.ts`) | `transactions-batch-update {deleted}` (a split sends parent and children) |
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
@@ -107,11 +108,15 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | --- | --- |
 | assign | `assignCategoryBudgetAndRefresh` |
 | move | `moveMoneyAndRefresh` with `BudgetMoveMoneyCommand.move` |
-| create, edit | `TransactionDraftBuilder.makeSubmissionDraft`, then `createTransactionAndRefresh` / `updateTransactionAndRefresh` |
+| create, edit, edit-to-transfer | `TransactionDraftBuilder.makeSubmissionDraft`, then `createTransactionAndRefresh` / `updateTransactionAndRefresh` |
 | delete | `deleteTransactionAndRefresh` |
 | categorize | `categorizeTransactionAndRefresh` |
 | batch-delete, batch-categorize, make-transfer | `reviewTransactionBatch`, then `commitTransactionBatch` |
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
+
+Undoing an edit that made a transfer restores the cells that changed on the edited row and deletes the added
+one. Actual also writes the category back where it was empty before and after (`edit-to-transfer-uncategorized`,
+OP-285).
 
 The make-transfer cases also compare the raw messages of the link and of its undo
 (`makeTransferSendsExactlyTheCellsThatChange`, `MakeTransferWriteAudit`). Actual sends all 20 columns of both

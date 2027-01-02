@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Edits the filters on a transaction list, or with `savedFilter` a saved one.
+/// Edits the filters on a transaction list, or with `savedFilter` a saved or a new one.
 struct TransactionFilterSheet: View {
     struct SavedFilter {
-        let name: String
+        let title: String
+        let subtitle: String
+        /// What a new filter is called. Nil for one that keeps its name.
+        var newName: Binding<String>?
         let isSaving: Bool
         /// Returns whether the filter was saved; a refusal shows in the sheet.
         let save: @MainActor () async -> Bool
@@ -13,9 +16,12 @@ struct TransactionFilterSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focus: TransactionFilterFocus?
+    /// Brings the message back into view when the same save is refused again.
+    @State private var refusedSaves = 0
     @Bindable var workflow: TransactionFilterWorkflow
     let budgetID: String
     let repository: any TransactionRepositoryProtocol
+    let categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol
     let availableAccounts: [ActualAccount]
     var savedFilter: SavedFilter?
 
@@ -24,9 +30,16 @@ struct TransactionFilterSheet: View {
             ScrollViewReader { proxy in
                 ReviewSheetContent {
                     ReviewSheetHeader(
-                        title: savedFilter == nil ? "More Filters" : "Edit Filter",
-                        subtitle: savedFilter?.name ?? "Refine this transaction list."
+                        title: savedFilter?.title ?? "More Filters",
+                        subtitle: savedFilter?.subtitle ?? "Refine this transaction list."
                     )
+                    if let newName = savedFilter?.newName {
+                        TextField("Filter name", text: newName)
+                            .focused($focus, equals: .name)
+                            .submitLabel(.done)
+                            .reviewSheetFieldStyle()
+                            .accessibilityIdentifier("transaction-filter-new-name")
+                    }
                     Button("Reset Filters", systemImage: "arrow.counterclockwise") {
                         workflow.resetDraft()
                     }
@@ -34,6 +47,7 @@ struct TransactionFilterSheet: View {
                     .controlSize(.small)
                     .tint(ActualistTheme.accent)
                     .accessibilityIdentifier("transaction-filter-reset")
+                    uncategorizedCard
                     joinCard
                     ForEach($workflow.drafts) { $draft in
                         TransactionFilterConditionCard(workflow: workflow, draft: $draft, focus: $focus)
@@ -55,6 +69,9 @@ struct TransactionFilterSheet: View {
                 // The message is below the conditions, out of sight when Apply is tapped further up.
                 .onChange(of: workflow.validationMessage) { _, message in
                     guard message != nil else { return }
+                    withAnimation { proxy.scrollTo(Self.validationMessageID, anchor: .bottom) }
+                }
+                .onChange(of: refusedSaves) {
                     withAnimation { proxy.scrollTo(Self.validationMessageID, anchor: .bottom) }
                 }
             }
@@ -81,6 +98,7 @@ struct TransactionFilterSheet: View {
             await workflow.loadOptions(
                 budgetID: budgetID,
                 repository: repository,
+                categoryRepository: categoryRepository,
                 availableAccounts: availableAccounts
             ).value
         }
@@ -97,7 +115,30 @@ struct TransactionFilterSheet: View {
             if workflow.apply() { dismiss() }
             return
         }
-        Task { if await savedFilter.save() { dismiss() } }
+        Task { if await savedFilter.save() { dismiss() } else { refusedSaves += 1 } }
+    }
+
+    /// The Uncategorized list as the scope of the conditions. A saved filter has none.
+    @ViewBuilder
+    private var uncategorizedCard: some View {
+        if workflow.isUncategorized {
+            VStack(alignment: .leading, spacing: 8) {
+                TransactionFilterCardHeading(title: "Uncategorized", symbol: "questionmark.folder")
+                Text("Added conditions narrow this list. Remove Uncategorized to save a named filter.")
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                Button("Remove Uncategorized", systemImage: "minus.circle", role: .destructive) {
+                    focus = nil
+                    workflow.removeUncategorized()
+                }
+                .font(.footnote)
+                .buttonStyle(.plain)
+                .foregroundStyle(ActualistTheme.danger)
+                .padding(.top, 4)
+                .accessibilityIdentifier("transaction-filter-remove-uncategorized")
+            }
+            .actualistReviewCard()
+        }
     }
 
     private var joinCard: some View {
@@ -110,7 +151,7 @@ struct TransactionFilterSheet: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("transaction-filter-join")
             if savedFilter == nil {
-                Text("Your status and search filters also apply.")
+                Text("Your search also applies.")
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.secondaryText)
             }
@@ -161,6 +202,7 @@ struct TransactionFilterSheet: View {
                     workflow.loadOptions(
                         budgetID: budgetID,
                         repository: repository,
+                        categoryRepository: categoryRepository,
                         availableAccounts: availableAccounts
                     )
                 }

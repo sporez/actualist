@@ -6,8 +6,15 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
     case account
     case payee
     case category
+    case categoryGroup = "category_group"
+    case notes
+    case cleared
+    case reconciled
+    case transfer
 
-    var title: String { rawValue.capitalized }
+    var title: String { self == .categoryGroup ? "Category group" : rawValue.capitalized }
+    /// The title inside a sentence.
+    var name: String { title.lowercased() }
 
     var symbol: String {
         switch self {
@@ -16,6 +23,11 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
         case .account: "building.2"
         case .payee: "person.crop.circle"
         case .category: "square.grid.2x2"
+        case .categoryGroup: "folder"
+        case .notes: "note.text"
+        case .cleared: "checkmark.circle"
+        case .reconciled: "lock"
+        case .transfer: "arrow.left.arrow.right"
         }
     }
 }
@@ -30,9 +42,10 @@ enum TransactionFilterDraftError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .chooseOne(let field): "Choose one \(field.rawValue) for this condition."
+        case .chooseOne(let field): "Choose one \(field.name) for this condition."
         case .nullRequiresScalar(.payee): "Use “Is” or “Is not” to filter transactions with no payee."
         case .nullRequiresScalar(.category): "Use “Is” or “Is not” to filter uncategorized transactions."
+        case .nullRequiresScalar(.categoryGroup): "Use “Is” or “Is not” to filter transactions with no category group."
         case .nullRequiresScalar: "You cannot filter for transactions with no account."
         case .invalidDate: "Choose a valid date."
         case .missingAmount: "Enter an amount."
@@ -49,13 +62,23 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
     var date = TransactionFilterDateDraft()
     var amount = TransactionFilterAmountDraft()
     var identifier = TransactionFilterIdentifierDraft()
+    var notes = TransactionFilterNotesDraft()
+    /// Yes, no, or nil for any.
+    var flag: Bool?
+    /// The filter's condition this row edits. Nil for one added here.
+    private(set) var source: SavedFilterCondition?
 
     init(field: TransactionFilterField) {
         self.field = field
     }
 
     /// Nil for a condition these controls cannot show without changing it.
-    init?(_ condition: TransactionQueryCondition, currency: BudgetCurrency) {
+    init?(_ condition: SavedFilterCondition, currency: BudgetCurrency) {
+        self.init(condition.query, currency: currency)
+        source = condition
+    }
+
+    private init?(_ condition: TransactionQueryCondition, currency: BudgetCurrency) {
         switch condition {
         case .date, .period, .range(.date):
             guard let date = TransactionFilterDateDraft(condition) else { return nil }
@@ -77,25 +100,84 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
             guard let identifier = TransactionFilterIdentifierDraft(ids) else { return nil }
             self.init(field: .category)
             self.identifier = identifier
+        case .categoryGroup(let ids):
+            guard let identifier = TransactionFilterIdentifierDraft(ids) else { return nil }
+            self.init(field: .categoryGroup)
+            self.identifier = identifier
         case .name(let name):
             guard let field = TransactionFilterField(rawValue: name.field.rawValue),
                   let identifier = TransactionFilterIdentifierDraft(name) else { return nil }
             self.init(field: field)
             self.identifier = identifier
+        case .notes(let notes):
+            self.init(field: .notes)
+            self.notes = TransactionFilterNotesDraft(operation: notes.operation, text: notes.text)
         case .accountOnBudget(let isOnBudget):
             self.init(field: .account)
             identifier.operation = isOnBudget ? .isOnBudget : .isOffBudget
-        case .transfer, .transferPayee:
+        case .flag(let flag, let isSet):
+            guard let field = TransactionFilterField(rawValue: flag.rawValue) else { return nil }
+            self.init(field: field)
+            self.flag = isSet
+        case .transfer(let isTransfer):
+            self.init(field: .transfer)
+            flag = isTransfer
+        case .transferPayee:
             return nil
         }
     }
 
-    /// The condition to apply, or nil while this one is left at "any".
-    func condition(currency: BudgetCurrency) throws -> TransactionQueryCondition? {
+    /// The condition to apply, or nil while this one is left at "any". Left as it was, or put back, it
+    /// is the condition it came from, whatever that one stores.
+    func edited(currency: BudgetCurrency) throws -> SavedFilterCondition? {
+        guard let query = try condition(currency: currency) else { return nil }
+        return source.map { $0.replacing(with: query) } ?? SavedFilterCondition(query, id: id)
+    }
+
+    private func condition(currency: BudgetCurrency) throws -> TransactionQueryCondition? {
         switch field {
         case .date: try date.condition()
         case .amount: try amount.condition(currency: currency)
-        case .account, .payee, .category: try identifier.condition(field: field)
+        case .account, .payee, .category, .categoryGroup: try identifier.condition(field: field)
+        case .notes: notes.condition.map { .notes($0) }
+        case .cleared: flag.map { .flag(.cleared, $0) }
+        case .reconciled: flag.map { .flag(.reconciled, $0) }
+        case .transfer: flag.map { .transfer($0) }
+        }
+    }
+}
+
+private extension ActualTextOperand {
+    /// Nil for ordinary text.
+    func explanation(asPattern isPattern: Bool) -> String? {
+        switch self {
+        case .text: nil
+        case .field(let field):
+            isPattern ? "Uses each transaction’s \(field.title) as the pattern." : "Compares with each transaction’s \(field.title)."
+        case .failing(let text):
+            "“\(text)” does not name text a transaction can be compared with, so the list cannot be shown."
+        }
+    }
+}
+
+struct TransactionFilterNotesDraft: Hashable {
+    var operation: TransactionQueryNotesOperation = .contains
+    var text = ""
+
+    /// Nil while there is nothing to compare with. Empty text is a value only for "is" and "is not".
+    var condition: TransactionQueryNotesCondition? {
+        guard !text.isEmpty || operation == .isEqual || operation == .isNotEqual else { return nil }
+        return TransactionQueryNotesCondition(operation: operation, text: text)
+    }
+
+    /// What the text means, where that is not plain from the text itself.
+    var explanation: String? {
+        switch (operation, condition?.operand) {
+        case (.isEqual, .text("")?): "Shows transactions without notes."
+        case (.isNotEqual, .text("")?): "Leaves out transactions whose notes are empty."
+        case (_, .field?), (_, .failing?): condition?.operand?.explanation(asPattern: operation == .matches)
+        case (.hasAllTags, _), (.hasAnyTag, _): "Separate tags with spaces. Upper and lower case count."
+        default: nil
         }
     }
 }
@@ -305,7 +387,7 @@ struct TransactionFilterAmountDraft: Hashable {
     }
 }
 
-/// An account, payee or category condition: chosen entries, a text compared with the name, or
+/// An account, payee, category or category group condition: chosen entries, a text compared with the name, or
 /// whether the account is on budget. Each keeps its value while another operator is tried.
 struct TransactionFilterIdentifierDraft: Hashable {
     enum Operation: String, CaseIterable, Hashable {
@@ -332,14 +414,19 @@ struct TransactionFilterIdentifierDraft: Hashable {
 
     var operation: Operation = .isOneOf
     var selectedIDs: Set<String> = []
-    /// "No payee" or "No category".
+    /// "No payee", "No category" or "No category group".
     private(set) var includesNull = false
     var text = ""
+    /// The filter stores empty text for a name, which Actual compares like any other. Without one, an
+    /// empty field adds no condition.
+    private var storesEmptyText = false
 
     init() {}
 
     fileprivate init?(_ condition: TransactionQueryIDCondition) {
-        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.values.isEmpty else { return nil }
+        // An empty ID stands for no row, and no choice here says that.
+        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.values.isEmpty,
+              !condition.values.contains(where: { $0?.allSatisfy(\.isWhitespace) ?? false }) else { return nil }
         self.operation = operation
         includesNull = condition.values.contains(nil)
         guard !includesNull || (operation.isScalar && condition.values.count == 1) else { return nil }
@@ -347,9 +434,17 @@ struct TransactionFilterIdentifierDraft: Hashable {
     }
 
     fileprivate init?(_ condition: TransactionQueryNameCondition) {
-        guard let operation = Operation(rawValue: condition.operation.rawValue), !condition.text.isEmpty else { return nil }
+        guard let operation = Operation(rawValue: condition.operation.rawValue) else { return nil }
         self.operation = operation
         text = condition.text
+        storesEmptyText = condition.text.isEmpty
+    }
+
+    /// What the text compared with a name means, where that is not plain from the text itself.
+    var explanation: String? {
+        guard operation.nameOperation != nil else { return nil }
+        if text.isEmpty { return storesEmptyText ? "Keeps the empty text this filter was saved with." : nil }
+        return operation == .matches ? ActualTextOperand(text).explanation(asPattern: true) : nil
     }
 
     mutating func toggle(_ id: String) {
@@ -364,7 +459,7 @@ struct TransactionFilterIdentifierDraft: Hashable {
     fileprivate func condition(field: TransactionFilterField) throws -> TransactionQueryCondition? {
         if operation.isAccountBudget { return .accountOnBudget(operation == .isOnBudget) }
         if let nameOperation = operation.nameOperation {
-            guard !text.isEmpty, let nameField = TransactionQueryNameField(rawValue: field.rawValue) else { return nil }
+            guard !text.isEmpty || storesEmptyText, let nameField = TransactionQueryNameField(rawValue: field.rawValue) else { return nil }
             return .name(TransactionQueryNameCondition(field: nameField, operation: nameOperation, text: text))
         }
         let values = selectedIDs.sorted().map(Optional.some) + (includesNull ? [nil] : [])
@@ -381,7 +476,8 @@ struct TransactionFilterIdentifierDraft: Hashable {
         case .account: return .account(ids)
         case .payee: return .payee(ids)
         case .category: return .category(ids)
-        case .date, .amount: return nil
+        case .categoryGroup: return .categoryGroup(ids)
+        case .date, .amount, .notes, .cleared, .reconciled, .transfer: return nil
         }
     }
 }

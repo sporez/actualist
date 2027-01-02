@@ -32,8 +32,11 @@ const groupedName = 'grouped-query-cases.json';
 const helperPaths = [
   'scripts/transaction-query-parity/cases.mjs',
   'scripts/transaction-query-parity/oracle-runner.template',
+  'scripts/transaction-query-parity/page-runner.template',
+  'scripts/transaction-query-parity/rows-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
 ];
 
 const failures = [];
@@ -143,6 +146,9 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== plan.cases.lengt
     if (planCase.kind === 'filter-create') {
       if (!sameJSON(record.baseline, planCase.baseline) || !sameJSON(record.candidate, planCase.candidate)) note(`${where}: payloads differ from the plan`);
     }
+    if (['conditions', 'text', 'opened', 'uncategorized'].includes(planCase.kind)
+      && (!sameJSON(record.conditions, planCase.conditions) || record.conditionsOp !== planCase.conditionsOp)) note(`${where}: conditions differ from the plan`);
+    if (planCase.kind === 'selection' && !sameJSON(record.planned, planCase.steps)) note(`${where}: steps differ from the plan`);
     if (planCase.kind === 'split-modes' && !sameJSON(record.order, planCase.order)) note(`${where}: order differs from the plan`);
     for (const failure of expectationFailures(record, planCase)) note(`${where}: ${failure}`);
   });

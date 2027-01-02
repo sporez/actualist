@@ -1,7 +1,19 @@
 import Foundation
 
-/// Category and category-group lifecycle: create, rename, reorder and delete.
+struct CategoryGroupChoice: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+}
+
+/// Every live category and group a filter can name, hidden and income ones included.
+struct CategoryChoices: Hashable, Sendable {
+    let groups: [CategoryGroupChoice]
+    let categories: [ActualCategory]
+}
+
+/// Category and category-group lifecycle: create, rename, reorder and delete, and the live ones to choose from.
 protocol BudgetCategoryLifecycleRepositoryProtocol: Sendable {
+    func categoryChoices(budgetID: String) async throws -> CategoryChoices
     func createCategoryAndRefresh(
         name: String,
         groupID: String,

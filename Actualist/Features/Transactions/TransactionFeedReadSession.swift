@@ -32,7 +32,6 @@ final class TransactionFeedReadSession {
         let errorMessage: String?
     }
 
-    private(set) var query = TransactionFeedQuery.all
     private(set) var state = State(
         identity: nil,
         requestID: nil,
@@ -56,8 +55,6 @@ final class TransactionFeedReadSession {
     }
     var isLoadingOlder: Bool { state.phase == .loadingOlder }
 
-    var statusFilter: TransactionStatusFilter { query.status }
-
     func identity(
         budgetID: String,
         scope: TransactionQueryScope?,
@@ -70,20 +67,9 @@ final class TransactionFeedReadSession {
         state.identity?.budgetID == nil || state.identity?.budgetID == budgetID
     }
 
-    func select(_ filter: TransactionStatusFilter, identity: Identity) -> Identity? {
-        guard statusFilter != filter else { return nil }
-        activate(Identity(
-            budgetID: identity.budgetID,
-            scope: identity.scope,
-            query: identity.query.replacingStatus(filter)
-        ))
-        return state.identity
-    }
-
     func activate(_ identity: Identity) {
         guard state.identity != identity else { return }
         invalidateRequest()
-        query = identity.query
         state = State(identity: identity, requestID: nil, phase: .idle,
                       searchPage: nil, errorMessage: nil)
     }
@@ -289,8 +275,17 @@ final class TransactionFeedReadSession {
 
     func cancelAndReset() {
         invalidateRequest()
-        query = .all
         state = State(identity: nil, requestID: nil, phase: .idle,
+                      searchPage: nil, errorMessage: nil)
+    }
+
+    /// Ends the search and any read. The filters stay for the feed's next appearance.
+    func suspendKeepingFilters() {
+        invalidateRequest()
+        let identity = state.identity.map {
+            Identity(budgetID: $0.budgetID, scope: $0.scope, query: $0.query.replacingText(nil))
+        }
+        state = State(identity: identity, requestID: nil, phase: .idle,
                       searchPage: nil, errorMessage: nil)
     }
 

@@ -4,11 +4,27 @@ import Testing
 
 @MainActor
 struct AccountTransactionsViewModelReadStateTests {
-    @Test func resizingAnAccountRestoresItsSearchAndStatusOnce() async {
+    /// A saved filter's conditions, or conditions within Uncategorized.
+    @Test(arguments: [false, true])
+    func resizingAnAccountRestoresItsSearchAndFiltersOnce(isUncategorized: Bool) async throws {
         let handoff = AccountSearchHandoff()
         let original = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
         handoff.attach(original, budgetID: "budget")
-        await original.selectFilter(.cleared, budgetID: "budget", repository: AccountTransactionsRecordingRepository())
+        // Both conditions store something the query does not carry.
+        let saved = SavedTransactionFilter.stored(
+            "saved", #"[{"field":"account","op":"onBudget","value":"a"},{"field":"account","op":"onBudget","value":"b"}]"#, join: "or"
+        )
+        var draft = try #require(TransactionFilterDraft(saved))
+        draft.isUncategorized = isUncategorized
+        original.changeFilters(budgetID: "budget", repository: AccountTransactionsRecordingRepository()) {
+            if isUncategorized { $0.apply(draft) } else { $0.replace(with: .saved(saved)) }
+        }
+        let filters = original.filterSelection
+        #expect(filters.savedFilterID == (isUncategorized ? nil : "saved"))
+        let query = TransactionFeedQuery(
+            status: isUncategorized ? .uncategorized : .all, text: "market", conditionsJoin: .or,
+            conditions: [.accountOnBudget(true)]
+        )
         original.searchText = "market"
         original.isSearchFieldVisible = true
         handoff.prepareForResize()
@@ -21,7 +37,7 @@ struct AccountTransactionsViewModelReadStateTests {
         handoff.attach(replacement, budgetID: "budget")
         handoff.detach(original)
         original.feedDidDisappear(editorIsPresented: false)
-        #expect(replacement.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        #expect(replacement.activeFeedQuery == query && replacement.filterSelection == filters)
         #expect(replacement.isSearchFieldVisible)
         handoff.attach(transient, budgetID: "budget")
         handoff.detach(transient)
@@ -30,7 +46,7 @@ struct AccountTransactionsViewModelReadStateTests {
         replacement.feedDidDisappear(editorIsPresented: false)
         let returning = AccountTransactionsViewModel(scope: original.scope)
         handoff.attach(returning, budgetID: "budget")
-        #expect(returning.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        #expect(returning.activeFeedQuery == query && returning.filterSelection == filters)
         handoff.detach(returning)
         let next = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
         handoff.attach(next, budgetID: "budget")
@@ -233,6 +249,32 @@ struct AccountTransactionsViewModelReadStateTests {
                                          pendingNewTransactionIDs: [], privacyModeEnabled: false)
         #expect(model.statusFilter == .cleared)
         #expect(display.groups.flatMap(\.rows).map(\.id) == ["cleared"])
+    }
+
+    /// The read of a changed filter or an ended search starts on a later turn than the change.
+    @Test(arguments: [true, false])
+    func aQueuedReadNeverEndsASearchStartedAfterIt(filterChanged: Bool) async {
+        let found = AccountTransactionsViewModelTests.loaded([AccountTransactionsViewModelTests.transaction(id: "found")])
+        let repository = AccountTransactionsRecordingRepository(
+            searchPages: ["market|cleared|0": found, "market|all|0": found]
+        )
+        let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
+        var older: Task<Void, Never>?
+        if filterChanged {
+            older = model.changeFilters(budgetID: "budget", repository: repository) { $0.replace(with: .preset(.cleared)) }
+            #expect(older != nil)
+        } else {
+            model.clearSearch(budgetID: "budget", repository: repository)
+        }
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
+        await older?.value
+
+        #expect(await ObservedTestState {
+            model.displayState(budgetID: "budget", repository: repository, pendingNewTransactionIDs: [], privacyModeEnabled: false)
+                .groups.flatMap(\.rows).map(\.id) == ["found"]
+        }.holds())
+        #expect(!model.isSearching && model.errorMessage == nil)
+        #expect(repository.refreshFilters.isEmpty)
     }
 
     @Test func categoryScopeLoadOlderLeavesNoLoadingOlderPhaseWhenPageIsNotAtEnd() async {

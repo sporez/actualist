@@ -6,6 +6,8 @@ struct PendingNewTransactionReviewIntent: Equatable, Sendable {
     let budgetID: String
     let accountID: String?
     let transactionIDs: Set<String>
+    /// Reviews only the IDs this Spending filter still hides.
+    var hiddenBy: TransactionFeedQuery?
 }
 
 /// Account screens own separate models in the two shells. Carry only their
@@ -16,12 +18,12 @@ final class AccountSearchHandoff {
     // A NavigationSplitView can mount transient destinations before the final host.
     private struct Host { weak var model: AccountTransactionsViewModel? }
     @ObservationIgnored private var hosts: [Host] = []
-    private var pending: (account: String, query: TransactionFeedQuery, text: String, savedID: String?, fieldVisible: Bool)?
+    private var pending: (account: String, filters: TransactionFilterSelection, text: String, fieldVisible: Bool)?
 
     func prepareForResize() {
         pending = nil
         guard let visible = hosts.last?.model, let account = visible.scope.account, visible.activeFeedQuery != .all else { return }
-        pending = (account.id, visible.activeFeedQuery, visible.searchText, visible.activeSavedFilterID, visible.isSearchFieldVisible)
+        pending = (account.id, visible.filterSelection, visible.searchText, visible.isSearchFieldVisible)
     }
 
     func attach(_ model: AccountTransactionsViewModel, budgetID: String?) {
@@ -34,7 +36,7 @@ final class AccountSearchHandoff {
         defer { pending = nil }
         guard let pending, account.id == pending.account, let budgetID else { return }
         model.isSearchFieldVisible = pending.fieldVisible
-        model.restoreSearch(pending.query, text: pending.text, savedID: pending.savedID, budgetID: budgetID)
+        model.restore(pending.filters, text: pending.text, budgetID: budgetID)
     }
 
     func detach(_ model: AccountTransactionsViewModel) {
@@ -85,8 +87,11 @@ final class AccountTransactionsViewModel {
     private(set) var deleteIntentFeedback = 0
     private(set) var deleteSuccessFeedback = 0
     private(set) var isUpdatingRunningBalance = false
-    /// The saved filter the structured conditions came from, kept while they are edited.
-    private(set) var activeSavedFilterID: String?
+    private(set) var filterSelection = TransactionFilterSelection()
+    /// The one way a filter takes the place of another.
+    @ObservationIgnored private(set) lazy var filterReplacement = TransactionFilterReplacement(model: self)
+    /// Rises with every change of the search text.
+    @ObservationIgnored private(set) var searchRevision: UInt64 = 0
 
     @ObservationIgnored private var deleteRequestGeneration = OperationGeneration()
     @ObservationIgnored private var runningBalanceGeneration = OperationGeneration()
@@ -111,34 +116,51 @@ final class AccountTransactionsViewModel {
         self.readSession = TransactionFeedReadSession(searchDelay: searchDelay)
     }
 
-    var statusFilter: TransactionStatusFilter { readSession.statusFilter }
+    var statusFilter: TransactionStatusFilter { filterSelection.preset }
 
-    func selectFilter(_ filter: TransactionStatusFilter, budgetID: String?,
-                      repository: any TransactionRepositoryProtocol) async {
-        guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
-        let query = activeFeedQuery.replacingStatus(filter)
-        let identity = TransactionFeedReadSession.Identity(
-            budgetID: budgetID, scope: scope.queryScope, query: query
-        )
-        guard let selected = readSession.select(filter, identity: identity) else { return }
+    /// Changes the list's filter and starts its read. A change that keeps the query needs none.
+    @discardableResult
+    func changeFilters(
+        budgetID: String?,
+        repository: any TransactionRepositoryProtocol,
+        _ change: (inout TransactionFilterSelection) -> Void
+    ) -> Task<Void, Never>? {
+        guard !scope.isCategory, let budgetID, readSession.acceptsBudget(budgetID) else { return nil }
+        let previous = activeFeedQuery
+        change(&filterSelection)
+        guard activeFeedQuery != previous, let identity = readIdentity(budgetID: budgetID) else { return nil }
+        readSession.activate(identity)
         errorMessage = nil
-        if selected.searchText != nil {
-            readSession.startSearch(selected, scope: scope, repository: repository, debounced: false)
-        } else {
-            await loadLocal(selected, repository: repository)
+        guard identity.searchText != nil else {
+            return startLocalRead(identity, repository: repository)
         }
+        readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
+        return nil
     }
 
-    fileprivate func restoreSearch(_ query: TransactionFeedQuery, text: String, savedID: String?, budgetID: String) {
+    /// The saved filter was deleted. The list keeps its rows, so there is nothing to read.
+    func forgetSavedFilter() {
+        filterSelection.forgetSavedFilter()
+    }
+
+    fileprivate func restore(_ filters: TransactionFilterSelection, text: String, budgetID: String) {
         searchText = text
-        activeSavedFilterID = savedID
-        readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: query))
+        filterSelection = filters
+        readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: activeFeedQuery))
+    }
+
+    /// Starts the list on a saved filter. The feed reads it as it appears, so no unfiltered page loads first.
+    func open(with filter: SavedTransactionFilter, budgetID: String) {
+        guard filter.isSupported, readSession.acceptsBudget(budgetID) else { return }
+        var filters = filterSelection
+        filters.replace(with: .saved(filter))
+        restore(filters, text: "", budgetID: budgetID)
     }
 
     func resetFeedSelection() {
         isSearchFieldVisible = false
         readSession.cancelAndReset()
-        activeSavedFilterID = nil
+        filterSelection.reset()
         searchText = ""
     }
 
@@ -156,7 +178,7 @@ final class AccountTransactionsViewModel {
     }
 
     var activeFeedQuery: TransactionFeedQuery {
-        readSession.query.replacingText(activeSearchText)
+        filterSelection.query.replacingText(activeSearchText)
     }
 
     private func readIdentity(budgetID: String?) -> TransactionFeedReadSession.Identity? {
@@ -396,6 +418,18 @@ final class AccountTransactionsViewModel {
         }
     }
 
+    /// Reads on a later turn, unless the list shows something else by then. Its read would end that one.
+    @discardableResult
+    private func startLocalRead(
+        _ identity: TransactionFeedReadSession.Identity,
+        repository: any TransactionRepositoryProtocol
+    ) -> Task<Void, Never> {
+        Task {
+            guard readIdentity(budgetID: identity.budgetID) == identity else { return }
+            await loadLocal(identity, repository: repository)
+        }
+    }
+
     private func loadLocal(
         _ identity: TransactionFeedReadSession.Identity,
         repository: any TransactionRepositoryProtocol
@@ -434,6 +468,7 @@ final class AccountTransactionsViewModel {
             return
         }
         searchText = ""
+        filterSelection.reset()
         let identity = readSession.resetBudget(to: budgetID, scope: scope.queryScope)
         errorMessage = nil
         runningBalanceGeneration.begin()
@@ -489,6 +524,24 @@ final class AccountTransactionsViewModel {
         }
     }
 
+    /// Another screen replaces Spending: the search ends as it always does, and the filters stay.
+    func feedDidLeaveKeepingFilters() {
+        isShown = false
+        filterReplacement.withdraw(from: .list)
+        isSearchFieldVisible = false
+        searchText = ""
+        readSession.suspendKeepingFilters()
+    }
+
+    /// Loads the whole list once an alert has replaced a filter, whose page may be the only one read.
+    /// A feed still to appear loads it itself.
+    func loadUnfilteredIfNeeded(budgetID: String, repository: any TransactionRepositoryProtocol) async {
+        guard isShown, activeFeedQuery == .all, !isLoading,
+              let identity = readIdentity(budgetID: budgetID),
+              cachedSnapshot(identity, repository: repository) == nil else { return }
+        await loadLocal(identity, repository: repository)
+    }
+
     func editorPresentationChanged(
         editorDismissed: Bool,
         budgetID: String?,
@@ -500,24 +553,26 @@ final class AccountTransactionsViewModel {
         if identity.searchText != nil {
             readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
         } else {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 
     func searchTextDidChange(_ value: String, budgetID: String?, repository: any TransactionRepositoryProtocol) {
         guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
         searchText = value
+        searchRevision &+= 1
         guard let identity = readIdentity(budgetID: budgetID) else { return }
         readSession.activate(identity)
         if identity.searchText != nil {
             readSession.startSearch(identity, scope: scope, repository: repository, debounced: true)
         } else if cachedSnapshot(identity, repository: repository) == nil {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 
     /// Applies a routed (Siri/Shortcuts) query through the normal search path.
     /// Returns whether a search started, so the view can reveal its field.
+    /// Opened from another screen it covers every transaction, not only what the kept filters show.
     func applyRoutedSearch(
         _ query: String,
         budgetID: String?,
@@ -525,6 +580,7 @@ final class AccountTransactionsViewModel {
     ) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let budgetID, readSession.acceptsBudget(budgetID) else { return false }
+        if !isShown { resetFeedSelection() }
         searchTextDidChange(trimmed, budgetID: budgetID, repository: repository)
         return true
     }
@@ -563,6 +619,7 @@ final class AccountTransactionsViewModel {
     }
 
     func clearSearch(budgetID: String?, repository: any TransactionRepositoryProtocol) {
+        searchRevision &+= 1
         guard let budgetID, readSession.acceptsBudget(budgetID) else {
             searchText = ""
             readSession.cancelCurrentRequest()
@@ -572,7 +629,7 @@ final class AccountTransactionsViewModel {
         guard let identity = readIdentity(budgetID: budgetID) else { return }
         readSession.activate(identity)
         if cachedSnapshot(identity, repository: repository) == nil {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 
@@ -580,53 +637,6 @@ final class AccountTransactionsViewModel {
         guard let budgetID, readSession.acceptsBudget(budgetID),
               let identity = readIdentity(budgetID: budgetID), identity.searchText != nil else { return }
         readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
-    }
-
-    func selectSavedFilter(
-        _ filter: SavedTransactionFilter,
-        budgetID: String?,
-        repository: any TransactionRepositoryProtocol
-    ) async {
-        guard let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
-        let query = TransactionFeedQuery(
-            status: .all, text: activeSearchText, conditionsJoin: join, conditions: conditions
-        )
-        await applyFilterQuery(query, savedFilterID: filter.id, budgetID: budgetID, repository: repository)
-    }
-
-    func applyStructuredConditions(
-        _ conditions: [TransactionQueryCondition],
-        join: TransactionQueryJoin,
-        savedFilterID: String?,
-        budgetID: String?,
-        repository: any TransactionRepositoryProtocol
-    ) async {
-        let query = activeFeedQuery.replacingConditions(join: join, conditions: conditions)
-        await applyFilterQuery(query, savedFilterID: savedFilterID, budgetID: budgetID, repository: repository)
-    }
-
-    private func applyFilterQuery(
-        _ query: TransactionFeedQuery,
-        savedFilterID: String?,
-        budgetID: String?,
-        repository: any TransactionRepositoryProtocol
-    ) async {
-        guard !scope.isCategory,
-              let budgetID,
-              readSession.acceptsBudget(budgetID) else { return }
-        activeSavedFilterID = query.hasStructuredConditions ? savedFilterID : nil
-        let identity = TransactionFeedReadSession.Identity(
-            budgetID: budgetID,
-            scope: scope.queryScope,
-            query: query
-        )
-        readSession.activate(identity)
-        errorMessage = nil
-        if identity.searchText != nil {
-            readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
-        } else {
-            await loadLocal(identity, repository: repository)
-        }
     }
 
     func pendingNewTransactionReviewIntent(
@@ -719,7 +729,7 @@ final class AccountTransactionsViewModel {
             activePage: readIdentity(budgetID: budgetID).flatMap {
                 activeCachedSnapshot($0, repository: repository)
             },
-            statusFilter: readSession.statusFilter,
+            statusFilter: statusFilter,
             query: trimmedSearchText,
             pendingNewTransactionIDs: pendingNewTransactionIDs,
             privacyModeEnabled: privacyModeEnabled,

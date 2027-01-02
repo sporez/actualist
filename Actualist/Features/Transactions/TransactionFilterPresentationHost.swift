@@ -15,19 +15,10 @@ final class TransactionFilterPresentation {
         repository: any TransactionRepositoryProtocol
     ) {
         workflow.configure(
-            conditions: viewModel.activeFeedQuery.conditions,
-            join: viewModel.activeFeedQuery.conditionsJoin,
+            viewModel.filterSelection.draft,
             currency: currency,
-            onApply: { conditions, join in
-                Task {
-                    await viewModel.applyStructuredConditions(
-                        conditions,
-                        join: join,
-                        savedFilterID: viewModel.activeSavedFilterID,
-                        budgetID: budgetID,
-                        repository: repository
-                    )
-                }
+            onApply: { draft in
+                viewModel.changeFilters(budgetID: budgetID, repository: repository) { $0.apply(draft) }
             }
         )
         isPresented = true
@@ -42,6 +33,9 @@ final class TransactionFilterPresentation {
 struct TransactionFilterPresentationHost: ViewModifier {
     @Environment(AppState.self) private var appState
     @Bindable var presentation: TransactionFilterPresentation
+    let viewModel: AccountTransactionsViewModel
+    /// Whether this screen asks before a replacement. The root view does for Spending.
+    let asksHere: Bool
 
     func body(content: Content) -> some View {
         content
@@ -52,6 +46,7 @@ struct TransactionFilterPresentationHost: ViewModifier {
                         workflow: presentation.workflow,
                         budgetID: budgetID,
                         repository: appState.transactionRepository,
+                        categoryRepository: appState.localFirstStore.categoryLifecycle,
                         availableAccounts: appState.accountRepository
                             .accountDisplays(budgetID: budgetID)
                             .map(\.account)
@@ -62,6 +57,9 @@ struct TransactionFilterPresentationHost: ViewModifier {
                 }
             }
             .onBudgetSessionChange { presentation.dismiss() }
+            .modifier(OptionalReplacementAlert(replacement: asksHere ? viewModel.filterReplacement : nil))
+            // Spending's list is cleaned up by the root view, on whatever screen the deletion arrives.
+            .modifier(DeletedSavedFilterCleanup(list: asksHere ? viewModel : nil))
     }
 
     private var sheetBinding: Binding<Bool> {
@@ -69,5 +67,17 @@ struct TransactionFilterPresentationHost: ViewModifier {
             when: { presentation.isPresented },
             onDismiss: { presentation.dismiss() }
         )
+    }
+}
+
+private struct OptionalReplacementAlert: ViewModifier {
+    let replacement: TransactionFilterReplacement?
+
+    func body(content: Content) -> some View {
+        if let replacement {
+            content.modifier(TransactionFilterReplacementAlert(replacement: replacement, host: .list))
+        } else {
+            content
+        }
     }
 }

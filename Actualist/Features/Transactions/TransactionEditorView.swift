@@ -221,6 +221,10 @@ struct TransactionEditorView: View {
                 isPayeePickerPresented = true
             }
 
+            if let importedPayee = viewModel.importedPayeeText {
+                importedPayeeRow(importedPayee)
+            }
+
             Divider().overlay(ActualistTheme.separator).padding(.leading, density.iconSize + density.rowHorizontalPadding)
 
             if viewModel.isSplit {
@@ -294,6 +298,24 @@ struct TransactionEditorView: View {
             .padding(.vertical, density.editorRowVerticalPadding)
         }
         .transactionEditorPanel()
+    }
+
+    /// Under the payee it belongs to, without a divider, and never a control.
+    private func importedPayeeRow(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Imported Payee")
+                .foregroundStyle(ActualistTheme.secondaryText)
+            Text(text)
+                .foregroundStyle(ActualistTheme.primaryText)
+                .textSelection(.enabled)
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, density.iconSize + 16)
+        .padding(.horizontal, density.rowHorizontalPadding)
+        .padding(.bottom, density.editorRowVerticalPadding)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("transaction-imported-payee")
     }
 
     private var metadataDetails: some View {

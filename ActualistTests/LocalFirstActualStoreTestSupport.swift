@@ -363,7 +363,13 @@ extension LocalFirstActualStoreTests {
             name: "Writable Budget",
             state: nil
         )
-        _ = try await store.openCachedBudget(budget)
+        // Each open queues main-actor work, so only a few fixtures open at once.
+        // The permit covers the open alone, never the test that uses the store.
+        do {
+            let permit = await TestFixtureGate.storeOpen.acquire()
+            defer { permit.release() }
+            _ = try await store.openCachedBudget(budget)
+        }
         return OpenedWritableStoreBundle(store: store, fileManager: fileManager, keychain: keychain, budget: budget)
     }
 

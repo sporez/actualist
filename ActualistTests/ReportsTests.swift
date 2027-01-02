@@ -168,6 +168,92 @@ struct ReportsTests {
         #expect(explorer.filterCatalog.categories.first { $0.id == "side" }?.isIncome == false)
     }
 
+    @Test func everyCardCountsItsOwnRememberedFilters() async throws {
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture(extraSQL: """
+            INSERT INTO transactions VALUES ('may-to-brokerage', 'checking', 20260531, -1000, 'offbudget-transfer', 'offbudget-payee', 0, NULL, 0, 'jun-from-checking');
+            INSERT INTO transactions VALUES ('jun-from-checking', 'brokerage', 20260602, 1000, NULL, 'checking-transfer', 0, NULL, 0, 'may-to-brokerage');
+            INSERT INTO transactions VALUES ('jun-savings', 'savings', 20260610, -700, 'groceries', NULL, 0, NULL, 0, NULL);
+            INSERT INTO transactions VALUES ('jul-savings', 'savings', 20260710, -1500, 'groceries', NULL, 0, NULL, 0, NULL);
+            """))
+        let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, rememberedFilters: [
+            .netWorth: remembered(.netWorth) { $0.accounts = .only(["checking", "savings", "closed"]) },
+            .cashFlow: remembered(.cashFlow) {
+                $0.accounts = .only(["checking"])
+                $0.transfers = .all
+            },
+            .monthComparison: remembered(.monthComparison) { $0.accounts = .only(["savings"]) },
+            .budgetOverview: remembered(.budgetOverview) {
+                $0.accounts = .only(["checking"])
+                $0.categories = .only(["groceries"])
+                $0.includesUncategorized = false
+            },
+            .threeMonthAverage: remembered(.threeMonthAverage) {
+                $0.categories = .only(["groceries"])
+                $0.includesUncategorized = false
+            },
+            .transactionCalendar: remembered(.transactionCalendar) {
+                $0.includesOffBudget = false
+                $0.transfers = .all
+            },
+        ], in: database)
+        #expect(snapshot.filteredCards == Set(ReportCardKind.allCases))
+
+        // Without the brokerage a transfer to it leaves in May. With both accounts it stays level until June.
+        #expect(snapshot.netWorth.points.map(\.value) == [120_000, 120_000, 120_000, 310_000, 589_000, 958_300, 1_532_599])
+        #expect(snapshot.netWorth.balance == 1_532_599)
+        #expect(snapshot.netWorth.change == 1_412_599)
+
+        // Transfers count as expenses here, yet are not uncategorized spending.
+        #expect(snapshot.cashFlow.income == 603_499)
+        #expect(snapshot.cashFlow.expenses == 32_700)
+        #expect(snapshot.cashFlow.net == 570_799)
+        #expect(snapshot.cashFlow.uncategorized == 800)
+
+        #expect(snapshot.monthComparison.points[15].current == -3_500)
+        #expect(snapshot.monthComparison.points[15].comparison == 700)
+        #expect(snapshot.monthComparison.points.last?.comparison == -4_300)
+        #expect(snapshot.monthComparison.variance == -4_200)
+
+        // The account narrows spending, the category both sides.
+        #expect(snapshot.budgetOverview.actualPoints.last?.value == 9_000)
+        #expect(snapshot.budgetOverview.budgetPoints.last?.value == 50_000)
+        #expect(snapshot.budgetOverview.budgetedExpenses == 25_806)
+        #expect(snapshot.budgetOverview.variance == -16_806)
+
+        #expect(snapshot.threeMonthAverage.points[15].current == 10_500)
+        #expect(snapshot.threeMonthAverage.averageExpenses == 20_233)
+        #expect(snapshot.threeMonthAverage.variance == -9_733)
+
+        #expect(snapshot.transactionCalendar.map(\.income) == [300_000, 405_000, 608_499])
+        #expect(snapshot.transactionCalendar.map(\.expenses) == [21_000, 35_700, 34_200])
+        #expect(snapshot.transactionCalendar[2].days[3].income == 5_000)
+        #expect(snapshot.transactionCalendar[2].days[4].income == 0)
+        #expect(snapshot.transactionCalendar[2].days[4].expenses == 10_000)
+    }
+
+    @Test func aCardWithoutFiltersOfItsOwnKeepsItsNumbers() async throws {
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
+        let plain = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
+        let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, rememberedFilters: [
+            // Everything chosen was deleted, so the card decides again.
+            .netWorth: remembered(.netWorth) { $0.accounts = .only(["gone"]) },
+            // No account at all is a choice. It empties this card, not the screen it is changed back on.
+            .cashFlow: remembered(.cashFlow) { $0.accounts = .only([]) },
+            .budgetOverview: remembered(.budgetOverview) { _ in },
+        ], in: database)
+
+        #expect(snapshot.filteredCards == Set([ReportCardKind.cashFlow]))
+        #expect(snapshot.cashFlow.income == 0)
+        #expect(snapshot.cashFlow.expenses == 0)
+        #expect(snapshot.cashFlow.uncategorized == 0)
+        #expect(snapshot.hasData)
+        #expect(snapshot.netWorth == plain.netWorth)
+        #expect(snapshot.monthComparison == plain.monthComparison)
+        #expect(snapshot.budgetOverview == plain.budgetOverview)
+        #expect(snapshot.threeMonthAverage == plain.threeMonthAverage)
+        #expect(snapshot.transactionCalendar == plain.transactionCalendar)
+    }
+
     @Test func storeCachesReportsAndInvalidatesThemExplicitly() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let store = LocalFirstActualStore()
@@ -495,6 +581,15 @@ struct ReportsTests {
         #expect(viewModel.weekdaySymbols == Array(base[index...] + base[..<index]))
     }
 
+    private func remembered(
+        _ card: ReportCardKind, _ change: (inout ReportExplorerFilters) -> Void
+    ) -> RememberedReportFilters {
+        let defaults = card.explorerDefaultFilters(calendarTransfers: .nonTransfers)
+        var filters = defaults
+        change(&filters)
+        return RememberedReportFilters(filters, defaults: defaults)
+    }
+
     private var reportRange: ReportDateRange {
         ReportDateRange(anchorMonth: "2026-07", startDay: "2026-02-01", endDay: "2026-07-16")
     }
@@ -733,14 +828,16 @@ private final class FakeReportsRepository: ReportsRepositoryProtocol {
 
     func cachedReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) -> ReportsDashboardSnapshot? {
         cached
     }
 
     func refreshReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) async throws -> ReportsDashboardSnapshot {
         refreshCount += 1
         if let error { throw error }

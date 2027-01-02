@@ -547,7 +547,7 @@ import Testing
             currentModeIdentity: record.modeIdentity,
             liveTransactions: ["txn-1": snapshot]
         )
-        #expect(evaluation == .blocked(.graphRewritten))
+        #expect(evaluation == .blocked(.editNotReversible))
     }
 
     @Test func restoringARecordedAmountPastTheSupportedRangeIsBlocked() {

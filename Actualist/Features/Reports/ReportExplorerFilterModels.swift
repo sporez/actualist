@@ -11,7 +11,8 @@ enum ReportFilterSelection: Hashable, Sendable {
 
 /// Which transfers a cash-flow read counts. `transfers` (transfers only) comes
 /// from an Actual Calendar card whose conditions say `transfer is true`.
-enum ReportTransferFilter: Hashable, Sendable {
+/// `RememberedReportFilters` stores the raw values.
+enum ReportTransferFilter: String, Codable, Hashable, Sendable {
     case all
     case transfers
     case nonTransfers
@@ -44,6 +45,17 @@ struct ReportExplorerFilters: Hashable, Sendable {
             includesHiddenCategories: true,
             includesUncategorized: true
         )
+    }
+
+    /// Whether these filters change a `metric` report from `defaults`. A filter the metric does not
+    /// have never counts.
+    func differ(from defaults: Self, for metric: ReportExplorerMetric) -> Bool {
+        if accounts != defaults.accounts || includesOffBudget != defaults.includesOffBudget { return true }
+        if metric.supportsCategoryFilters, categories != defaults.categories { return true }
+        if metric.supportsActivityVisibility,
+           includesHiddenCategories != defaults.includesHiddenCategories
+            || includesUncategorized != defaults.includesUncategorized { return true }
+        return metric.supportsTransferFilter && transfers != defaults.transfers
     }
 }
 
@@ -80,6 +92,8 @@ struct ReportExplorerFilterCatalog: Hashable, Sendable {
 /// one on opens the switch for that row alone.
 struct ReportExplorerFilterDraft: Hashable, Sendable {
     var filters: ReportExplorerFilters
+    /// Remember Filters. Like the filters it counts only once applied, and a reset leaves it alone.
+    var remembersFilters: Bool
     private let defaults: ReportExplorerFilters
     private let accountIDs: Set<String>
     private let offBudgetAccountIDs: Set<String>
@@ -88,11 +102,13 @@ struct ReportExplorerFilterDraft: Hashable, Sendable {
 
     init(
         filters: ReportExplorerFilters,
+        remembersFilters: Bool = false,
         defaults: ReportExplorerFilters,
         accounts: [ReportExplorerAccountFilterOption],
         categories: [ReportExplorerCategoryFilterOption]
     ) {
         self.filters = filters
+        self.remembersFilters = remembersFilters
         self.defaults = defaults
         accountIDs = Set(accounts.map(\.id))
         offBudgetAccountIDs = Set(accounts.lazy.filter(\.isOffBudget).map(\.id))

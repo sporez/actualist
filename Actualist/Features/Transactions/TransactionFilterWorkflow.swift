@@ -12,41 +12,47 @@ struct TransactionFilterOption: Identifiable, Hashable {
 @MainActor
 @Observable
 final class TransactionFilterWorkflow {
-    typealias ApplyHandler = ([TransactionQueryCondition], TransactionQueryJoin) -> Void
+    typealias ApplyHandler = (TransactionFilterDraft) -> Void
 
     var conditionsJoin: TransactionQueryJoin = .and
     /// One draft per field, in field order, plus any further condition on the same field after it.
     var drafts = TransactionFilterField.allCases.map(TransactionFilterConditionDraft.init(field:)) {
         didSet { validationMessage = nil }
     }
+    /// Whether the list's Uncategorized scope is still there. It can be removed, not edited.
+    private(set) var isUncategorized = false
     private(set) var accounts: [TransactionFilterOption] = []
     private(set) var payees: [TransactionFilterOption] = []
     private(set) var categories: [TransactionFilterOption] = []
+    private(set) var categoryGroups: [TransactionFilterOption] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var validationMessage: String?
     var optionSearchText = ""
 
-    private var preservedConditions: [TransactionQueryCondition] = []
+    /// The conditions the editor opened with, in their order, less those a reset dropped.
+    private var seededConditions: [SavedFilterCondition] = []
+    /// Those the controls cannot show. They stay as they are.
+    private var preservedConditions: [SavedFilterCondition] = []
+    /// What the editor opened with. Applying the same again changes nothing.
+    private var seed = TransactionFilterDraft()
     private var currency: BudgetCurrency = .usd
     @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var optionLoadTask: Task<Void, Never>?
-    @ObservationIgnored private var onApply: ApplyHandler = { _, _ in }
+    @ObservationIgnored private var onApply: ApplyHandler = { _ in }
 
-    var preservedConditionSummaries: [String] { preservedConditions.map(conditionSummary) }
+    var preservedConditionSummaries: [String] { preservedConditions.map { conditionSummary($0.query) } }
 
     init(
-        conditions: [TransactionQueryCondition] = [],
-        join: TransactionQueryJoin = .and,
+        _ draft: TransactionFilterDraft = TransactionFilterDraft(),
         currency: BudgetCurrency = .usd,
-        onApply: @escaping ApplyHandler = { _, _ in }
+        onApply: @escaping ApplyHandler = { _ in }
     ) {
-        configure(conditions: conditions, join: join, currency: currency, onApply: onApply)
+        configure(draft, currency: currency, onApply: onApply)
     }
 
     func configure(
-        conditions: [TransactionQueryCondition],
-        join: TransactionQueryJoin,
+        _ draft: TransactionFilterDraft,
         currency: BudgetCurrency = .usd,
         onApply: @escaping ApplyHandler
     ) {
@@ -54,18 +60,22 @@ final class TransactionFilterWorkflow {
         self.onApply = onApply
         self.currency = currency
         resetDraft()
-        conditionsJoin = join
+        seed = draft
+        conditionsJoin = draft.join
+        isUncategorized = draft.isUncategorized
         accounts = []
         payees = []
         categories = []
+        categoryGroups = []
         optionSearchText = ""
-        hydrate(conditions)
+        hydrate(draft.conditions)
     }
 
     @discardableResult
     func loadOptions(
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol,
         availableAccounts: [ActualAccount]? = nil
     ) -> Task<Void, Never> {
         guard !Task.isCancelled else { return Task {} }
@@ -79,6 +89,7 @@ final class TransactionFilterWorkflow {
                 generation: generation,
                 budgetID: budgetID,
                 repository: repository,
+                categoryRepository: categoryRepository,
                 availableAccounts: availableAccounts
             )
         }
@@ -99,6 +110,7 @@ final class TransactionFilterWorkflow {
         var draft = TransactionFilterConditionDraft(field: field)
         draft.date.isIncluded = true
         draft.amount.isIncluded = true
+        draft.flag = true
         insert(draft)
     }
 
@@ -149,7 +161,7 @@ final class TransactionFilterWorkflow {
 
     func selectionSummary(for draft: TransactionFilterConditionDraft) -> String {
         var labels = draft.identifier.selectedIDs.sorted().map { optionTitle(for: $0, in: draft.field) }
-        if draft.identifier.includesNull { labels.append("No \(draft.field.rawValue)") }
+        if draft.identifier.includesNull { labels.append("No \(draft.field.name)") }
         guard !labels.isEmpty else { return "Any" }
         if labels.count > 2 {
             return "\(labels.prefix(2).joined(separator: ", ")) +\(labels.count - 2)"
@@ -165,16 +177,29 @@ final class TransactionFilterWorkflow {
 
     func apply() -> Bool {
         guard let conditions = validatedConditions() else { return false }
-        onApply(conditions, conditionsJoin)
+        let draft = TransactionFilterDraft(
+            conditions: conditions, join: conditionsJoin, isUncategorized: isUncategorized
+        )
+        if draft != seed { onApply(draft) }
         return true
     }
 
+    func removeUncategorized() {
+        isUncategorized = false
+    }
+
     /// The edited conditions, or nil after showing what has to be fixed.
-    func validatedConditions() -> [TransactionQueryCondition]? {
+    /// They keep the filter's order, and the new ones follow.
+    func validatedConditions() -> [SavedFilterCondition]? {
         do {
-            let conditions = try preservedConditions + drafts.compactMap { try $0.condition(currency: currency) }
+            var kept = Dictionary(uniqueKeysWithValues: preservedConditions.map { ($0.id, $0) })
+            var added: [SavedFilterCondition] = []
+            for draft in drafts {
+                guard let condition = try draft.edited(currency: currency) else { continue }
+                if draft.source == nil { added.append(condition) } else { kept[condition.id] = condition }
+            }
             validationMessage = nil
-            return conditions
+            return seededConditions.compactMap { kept[$0.id] } + added
         } catch {
             validationMessage = (error as? TransactionFilterDraftError)?.localizedDescription ?? error.userFacingMessage
             return nil
@@ -188,8 +213,10 @@ final class TransactionFilterWorkflow {
 
     func resetDraft() {
         drafts = TransactionFilterField.allCases.map(TransactionFilterConditionDraft.init(field:))
+        seededConditions.removeAll()
         preservedConditions.removeAll()
         conditionsJoin = .and
+        isUncategorized = false
         errorMessage = nil
         validationMessage = nil
     }
@@ -198,6 +225,7 @@ final class TransactionFilterWorkflow {
         generation: Int,
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        categoryRepository: any BudgetCategoryLifecycleRepositoryProtocol,
         availableAccounts: [ActualAccount]?
     ) async {
         defer {
@@ -211,6 +239,7 @@ final class TransactionFilterWorkflow {
                 budgetID: budgetID,
                 month: YearMonth(date: Date()).rawValue
             )
+            let choices = try await categoryRepository.categoryChoices(budgetID: budgetID)
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
             var accountByID = Dictionary(uniqueKeysWithValues: options.openAccounts.map { ($0.id, $0) })
             for account in availableAccounts ?? [] { accountByID[account.id] = account }
@@ -224,10 +253,14 @@ final class TransactionFilterWorkflow {
                 guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return TransactionFilterOption(id: id, title: title)
             }.sorted(by: optionOrder)
-            categories = options.categories.compactMap { category in
+            categories = choices.categories.compactMap { category in
                 guard let id = category.id,
                       !category.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return TransactionFilterOption(id: id, title: category.name.actualistCategoryNameParts.name)
+            }.sorted(by: optionOrder)
+            categoryGroups = choices.groups.compactMap { group in
+                guard !group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                return TransactionFilterOption(id: group.id, title: group.name)
             }.sorted(by: optionOrder)
         } catch {
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
@@ -235,7 +268,8 @@ final class TransactionFilterWorkflow {
         }
     }
 
-    private func hydrate(_ conditions: [TransactionQueryCondition]) {
+    private func hydrate(_ conditions: [SavedFilterCondition]) {
+        seededConditions = conditions
         var filledFields: Set<TransactionFilterField> = []
         for condition in conditions {
             guard let draft = TransactionFilterConditionDraft(condition, currency: currency) else {
@@ -261,7 +295,8 @@ final class TransactionFilterWorkflow {
         case .account: accounts
         case .payee: payees
         case .category: categories
-        case .date, .amount: []
+        case .categoryGroup: categoryGroups
+        case .date, .amount, .notes, .cleared, .reconciled, .transfer: []
         }
     }
 
@@ -277,8 +312,11 @@ final class TransactionFilterWorkflow {
         case .account(let value): summary(field: .account, value: value)
         case .payee(let value): summary(field: .payee, value: value)
         case .category(let value): summary(field: .category, value: value)
-        case .name(let name): "\(name.field.rawValue.capitalized) name condition"
+        case .categoryGroup(let value): summary(field: .categoryGroup, value: value)
+        case .name(let name): "\(TransactionFilterField(rawValue: name.field.rawValue)?.title ?? "") name condition"
+        case .notes: "Notes condition"
         case .accountOnBudget: "Account condition"
+        case .flag(let flag, _): "\(flag.rawValue.capitalized) condition"
         case .transfer(let value), .transferPayee(let value): "\(value ? "Transfer" : "Non-transfer") transactions"
         }
         return "\(text) (not editable here)"
@@ -286,7 +324,8 @@ final class TransactionFilterWorkflow {
 
     private func summary(field: TransactionFilterField, value: TransactionQueryIDCondition) -> String {
         let values = value.values.map { id in
-            id.map { optionTitle(for: $0, in: field) } ?? "No \(field.rawValue)"
+            guard let id else { return "No \(field.name)" }
+            return id.allSatisfy(\.isWhitespace) ? "nothing" : optionTitle(for: id, in: field)
         }
         guard !values.isEmpty else { return "\(field.title) with no value" }
         return "\(field.title) \(RulePresentation.operationName(value.operation.rawValue).lowercased()) "

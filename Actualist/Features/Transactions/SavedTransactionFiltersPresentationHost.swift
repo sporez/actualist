@@ -5,64 +5,52 @@ import SwiftUI
 @Observable
 final class SavedTransactionFiltersPresentation {
     private(set) var coordinator: SavedTransactionFiltersCoordinator?
+    /// Asks before a filter picked here replaces unsaved conditions.
+    private(set) var replacement: TransactionFilterReplacement?
     private(set) var isPresented = false
 
     func present(viewModel: AccountTransactionsViewModel, appState: AppState) {
-        guard let budgetID = appState.settings.selectedBudgetID else { return }
+        guard let context = TransactionFilterContext(appState) else { return }
         let store = appState.localFirstStore
-        let sessionGeneration = store.budgetSessionGeneration
-        let mutationContext = SavedTransactionFilterMutationContext(
-            budgetID: budgetID,
-            generation: sessionGeneration
-        )
-        let transactionRepository = appState.transactionRepository
-        let isCurrentSession = {
-            appState.settings.selectedBudgetID == budgetID
-                && store.budgetSessionGeneration == sessionGeneration
+        let budgetID = context.budgetID
+        let replacement = viewModel.filterReplacement
+        let replace: (SavedTransactionFilter, Bool) -> Void = { [weak self] filter, setsDefault in
+            replacement.replace(
+                with: .saved(filter), setsDefault: setsDefault, from: .savedFilters, in: context,
+                onReplaced: { self?.dismiss() }
+            )
         }
-        let onActiveFilterSaved: (SavedTransactionFilter) -> Void = { filter in
-            Task {
-                guard isCurrentSession(), let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
-                await viewModel.applyStructuredConditions(
-                    conditions,
-                    join: join,
-                    savedFilterID: filter.id,
-                    budgetID: budgetID,
-                    repository: transactionRepository
-                )
-            }
-        }
-        let coordinator = SavedTransactionFiltersCoordinator(
-            mutationContext: mutationContext,
+        coordinator = SavedTransactionFiltersCoordinator(
+            mutationContext: SavedTransactionFilterMutationContext(budgetID: budgetID, generation: context.generation),
             repository: store.savedFilters,
-            conditions: viewModel.activeFeedQuery.conditions,
-            join: viewModel.activeFeedQuery.conditionsJoin,
-            status: viewModel.statusFilter,
-            activeFilterID: viewModel.activeSavedFilterID,
+            filters: { viewModel.filterSelection },
+            defaultFilterStore: viewModel.scope == .spending ? appState : nil,
             currency: store.budgetCurrency(budgetID: budgetID),
             currentRevisions: {
-                guard isCurrentSession() else { return nil }
+                guard context.isCurrent() else { return nil }
                 return (appState.dataRevision(of: [.savedFilters]) ?? 0, store.cacheCoherence.revisions.latest)
             },
             loadNames: { [repository = appState.ruleRepository] in
                 try? await repository.ruleEditorOptions(budgetID: budgetID)
             },
-            onActiveFilterSaved: onActiveFilterSaved
-        ) { [weak self] filter in
-            guard isCurrentSession() else { return }
-            self?.dismiss()
-            Task {
-                guard isCurrentSession() else { return }
-                await viewModel.selectSavedFilter(filter, budgetID: budgetID, repository: transactionRepository)
-            }
-        }
-        self.coordinator = coordinator
+            onSaved: { filter in
+                viewModel.changeFilters(budgetID: budgetID, repository: context.repository) {
+                    $0.replace(with: .saved(filter))
+                }
+            },
+            onDeleted: { DeletedSavedFilter.forget(in: context, list: viewModel) },
+            onSetDefault: { replace($0, true) },
+            onApply: { replace($0, false) }
+        )
+        self.replacement = replacement
         isPresented = true
     }
 
     func dismiss() {
         coordinator?.cancel()
         coordinator = nil
+        replacement?.withdraw(from: .savedFilters)
+        replacement = nil
         isPresented = false
     }
 }
@@ -74,8 +62,9 @@ struct SavedTransactionFiltersPresentationHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: sheetBinding) {
-                if let coordinator = presentation.coordinator {
+                if let coordinator = presentation.coordinator, let replacement = presentation.replacement {
                     SavedTransactionFiltersView(coordinator: coordinator)
+                        .modifier(TransactionFilterReplacementAlert(replacement: replacement, host: .savedFilters))
                         .appSwitcherPrivacyProtected(using: appState)
                 } else {
                     ContentUnavailableView("Saved Filters Unavailable", systemImage: "bookmark")

@@ -520,8 +520,9 @@ struct ReconciledRowUndoTests {
         )
     }
 
-    private func peerWrites(
-        _ bundle: Bundle,
+    /// Another client's cells, as they arrive in a sync.
+    func peerWrites(
+        _ bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle,
         _ cells: [(dataset: String, row: String, column: String, value: LocalFirstSyncValue)]
     ) async throws {
         // Later than anything stored, so the peer's write wins as a newer one does.

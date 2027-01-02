@@ -22,6 +22,8 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     case transactionChanged
     /// Split / transfer graph no longer matches the recorded shape.
     case graphRewritten
+    /// An edit that changed a split or a transfer, for which History recorded too little to reverse it.
+    case editNotReversible
     /// A category-learning rule that rode along with this gesture changed later.
     case sideEffectChanged
     /// A transaction in a reviewed batch, or any cell/graph relationship it
@@ -68,6 +70,8 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
             "This transaction is already restored."
         case .graphRewritten:
             "This transaction was split, transferred, or edited after this action, so undo is not safe."
+        case .editNotReversible:
+            "This edit changed a split or a transfer in a way History can't undo."
         case .sideEffectChanged:
             "A rule that learned a category from this action changed later, so undo is not safe."
         case .batchChanged:
@@ -126,6 +130,8 @@ enum BudgetActionUndoPlan: Equatable, Sendable {
         createdPayeeID: String?,
         learning: BudgetActionLearningSideEffect
     )
+    /// A plain transaction that `edit` turned into a transfer, back as it was, without the added row.
+    case removeAddedTransfer(edit: EditTransactionInverse, addedRowID: String)
     case restoreCategories(
         items: [BudgetCategorizeFact],
         learning: BudgetActionLearningSideEffect
@@ -170,18 +176,22 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
             case duplicateRemoval
             case mergeRestoration
             case unlinkTransfer
+            case transferRemoval
         }
 
         var id: String
-        var payeeName: String?
+        var payeeName: String? = nil
         var amount: Int?
-        var currentCategoryID: String?
-        var proposedCategoryID: String?
+        var currentCategoryID: String? = nil
+        var proposedCategoryID: String? = nil
         var effect: Effect
         var currentCleared: Bool? = nil
         var proposedCleared: Bool? = nil
         var proposedAmount: Int? = nil
         var isLinkedEntry: Bool = false
+        /// Where the transaction is once undone, for a line that names one stored row.
+        var accountID: String? = nil
+        var accountName: String? = nil
     }
 
     /// One thing the undo of a payee or category-learning action changes back.
@@ -232,7 +242,8 @@ enum BudgetActionUndo {
         liveTransactionBatchSnapshots: [String: TransactionBatchTransactionSnapshot?] = [:],
         liveRuleActions: [String: String?] = [:],
         liveReferences: RestoredReferences? = nil,
-        liveReconciliation: ReconciliationLiveState = ReconciliationLiveState()
+        liveReconciliation: ReconciliationLiveState = ReconciliationLiveState(),
+        liveTransferConversion: TransferConversionLiveState? = nil
     ) -> BudgetActionUndoEvaluation {
         guard record.status == .applied else {
             return .blocked(.alreadyUndone)
@@ -342,8 +353,8 @@ enum BudgetActionUndo {
             return .clean(.unTombstoneTransactions(transactionIDs: delete.transactionIDs, transferLinks: transferLinks))
 
         case .editTransaction(let edit):
-            if edit.unsafeGraph {
-                return .blocked(.graphRewritten)
+            guard edit.isReversible else {
+                return .blocked(.editNotReversible)
             }
             if let block = learningBlock(edit.learning, liveRuleActions: liveRuleActions) {
                 return .blocked(block)
@@ -358,6 +369,19 @@ enum BudgetActionUndo {
                 guard live.matches(snapshot) else {
                     return .blocked(.transactionChanged)
                 }
+            }
+            if let added = edit.addedTransferRow {
+                guard let live = liveTransferConversion, !live.addedRowIsImported else {
+                    return .blocked(.transactionChanged)
+                }
+                if let schedule = edit.transferConversion?.schedule {
+                    guard live.scheduleID == schedule.after else { return .blocked(.transactionChanged) }
+                } else if live.scheduleID != nil {
+                    // An older version did not record whether the edit linked this schedule.
+                    return .blocked(.editNotReversible)
+                }
+                guard live.hasRestoredReferences else { return .blocked(.referencedRowMissing) }
+                return .clean(.removeAddedTransfer(edit: edit, addedRowID: added.id))
             }
             return .clean(.restoreSnapshots(
                 snapshots: edit.allBeforeSnapshots,

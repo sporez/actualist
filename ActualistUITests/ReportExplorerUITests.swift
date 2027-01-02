@@ -244,6 +244,150 @@ final class ReportExplorerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Custom Range"].waitForExistence(timeout: 8))
     }
 
+    func testRememberedFiltersReopenOnlyTheirReportAcrossARelaunch() throws {
+        var app = launchDemo(screen: "budget", replaceDemo: true)
+        try openReportsFromNativeNavigation(in: app)
+        let dashboard = reportCardLabel(named: "This Month", filtered: false, in: app)
+        try openReportCard(named: "This Month", in: app)
+        let unfiltered = primaryTotal(in: app)
+
+        // Without the switch the filter lasts as long as the report is open.
+        openFilters(in: app)
+        assertSwitch("report-filter-remember", equals: false, in: app)
+        setSwitch("report-filter-account-checking", to: false, in: app)
+        applyFilters(in: app)
+        let byHand = primaryTotal(in: app)
+        XCTAssertNotEqual(byHand, unfiltered)
+        XCTAssertEqual(activeFilters(in: app).label, "Report filtered, Filters")
+        returnToReports(from: "This Month", in: app)
+        XCTAssertEqual(reportCardLabel(named: "This Month", filtered: false, in: app), dashboard)
+        try openReportCard(named: "This Month", in: app)
+        XCTAssertEqual(primaryTotal(in: app), unfiltered)
+        XCTAssertFalse(activeFilters(in: app).exists)
+
+        // Cancel keeps neither the filter nor the switch.
+        openFilters(in: app)
+        setSwitch("report-filter-remember", to: true, in: app)
+        setSwitch("report-filter-account-checking", to: false, in: app)
+        app.buttons["report-filter-cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Filter This Report"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(primaryTotal(in: app), unfiltered)
+
+        openFilters(in: app)
+        assertSwitch("report-filter-remember", equals: false, in: app)
+        setSwitch("report-filter-remember", to: true, in: app)
+        setSwitch("report-filter-account-checking", to: false, in: app)
+        attachAppScreenshot(named: "reports-remember-filters-sheet-\(layoutName(in: app))", app: app)
+        applyFilters(in: app)
+        XCTAssertEqual(primaryTotal(in: app), byHand)
+        XCTAssertEqual(activeFilters(in: app).label, "Report filtered, Remembered Filters")
+        attachAppScreenshot(named: "reports-remembered-filters-\(layoutName(in: app))", app: app)
+        returnToReports(from: "This Month", in: app)
+        // The card's own numbers change, not only its marker.
+        let filteredDashboard = reportCardLabel(named: "This Month", filtered: true, in: app)
+        XCTAssertNotEqual(filteredDashboard.filter(\.isNumber), dashboard.filter(\.isNumber))
+        XCTAssertFalse(reportCard(named: "3-Month Average", in: app).label.contains("Filtered"))
+        attachAppScreenshot(named: "reports-overview-this-month-\(layoutName(in: app))", app: app)
+
+        app.terminate()
+        app = launchDemo(screen: "budget")
+        try openReportsFromNativeNavigation(in: app)
+        XCTAssertEqual(reportCardLabel(named: "This Month", filtered: true, in: app), filteredDashboard)
+        try openReportCard(named: "Budget Overview", in: app)
+        XCTAssertTrue(app.staticTexts["report-primary-total"].waitForExistence(timeout: 8))
+        XCTAssertFalse(activeFilters(in: app).exists)
+        returnToReports(from: "Budget Overview", in: app)
+        try openReportCard(named: "This Month", in: app)
+        XCTAssertTrue(activeFilters(in: app).waitForExistence(timeout: 8))
+        XCTAssertEqual(primaryTotal(in: app), byHand)
+        activeFilters(in: app).tap()
+        XCTAssertTrue(app.staticTexts["Filter This Report"].waitForExistence(timeout: 5))
+        assertSwitch("report-filter-remember", equals: true, in: app)
+        assertSwitch("report-filter-account-checking", equals: false, in: app)
+        app.buttons["report-filter-cancel"].tap()
+    }
+
+    func testAppliedResetAndSwitchingRememberOffBringBackTheReportsOwnFilters() throws {
+        let app = launchDemo(screen: "budget", replaceDemo: true)
+        try openReportsFromNativeNavigation(in: app)
+        let dashboard = reportCardLabel(named: "Net Worth", filtered: false, in: app)
+        attachAppScreenshot(named: "reports-overview-own-filters-\(layoutName(in: app))", app: app)
+        try openReportCard(named: "Net Worth", in: app)
+        let unfiltered = primaryTotal(in: app)
+        openFilters(in: app)
+        setSwitch("report-filter-remember", to: true, in: app)
+        setSwitch("report-filter-account-checking", to: false, in: app)
+        setSwitch("report-filter-account-savings", to: false, in: app)
+        applyFilters(in: app)
+        let filtered = primaryTotal(in: app)
+        XCTAssertNotEqual(filtered, unfiltered)
+        // Two accounts are left out, and the button names no number.
+        XCTAssertEqual(activeFilters(in: app).label, "Report filtered, Remembered Filters")
+        attachAppScreenshot(named: "reports-net-worth-remembered-\(layoutName(in: app))", app: app)
+        returnToReports(from: "Net Worth", in: app)
+        let filteredDashboard = reportCardLabel(named: "Net Worth", filtered: true, in: app)
+        XCTAssertNotEqual(filteredDashboard.filter(\.isNumber), dashboard.filter(\.isNumber))
+        attachAppScreenshot(named: "reports-overview-net-worth-\(layoutName(in: app))", app: app)
+        try openReportCard(named: "Net Worth", in: app)
+        XCTAssertEqual(primaryTotal(in: app), filtered)
+
+        // An applied reset is what the report remembers from then on.
+        openFilters(in: app)
+        app.buttons["report-filter-reset"].tap()
+        assertSwitch("report-filter-remember", equals: true, in: app)
+        assertSwitch("report-filter-account-checking", equals: true, in: app)
+        applyFilters(in: app)
+        XCTAssertEqual(primaryTotal(in: app), unfiltered)
+        XCTAssertFalse(activeFilters(in: app).exists)
+        returnToReports(from: "Net Worth", in: app)
+        XCTAssertEqual(reportCardLabel(named: "Net Worth", filtered: false, in: app), dashboard)
+        try openReportCard(named: "Net Worth", in: app)
+        XCTAssertEqual(primaryTotal(in: app), unfiltered)
+
+        openFilters(in: app)
+        assertSwitch("report-filter-remember", equals: true, in: app)
+        setSwitch("report-filter-account-checking", to: false, in: app)
+        applyFilters(in: app)
+        XCTAssertEqual(activeFilters(in: app).label, "Report filtered, Remembered Filters")
+        let withoutChecking = primaryTotal(in: app)
+        XCTAssertNotEqual(withoutChecking, unfiltered)
+
+        // Off forgets, and leaves the open report as it is.
+        openFilters(in: app)
+        setSwitch("report-filter-remember", to: false, in: app)
+        applyFilters(in: app)
+        XCTAssertEqual(primaryTotal(in: app), withoutChecking)
+        XCTAssertEqual(activeFilters(in: app).label, "Report filtered, Filters")
+        attachAppScreenshot(named: "reports-net-worth-temporary-\(layoutName(in: app))", app: app)
+        returnToReports(from: "Net Worth", in: app)
+        XCTAssertEqual(reportCardLabel(named: "Net Worth", filtered: false, in: app), dashboard)
+        attachAppScreenshot(named: "reports-overview-forgotten-\(layoutName(in: app))", app: app)
+        try openReportCard(named: "Net Worth", in: app)
+        XCTAssertEqual(primaryTotal(in: app), unfiltered)
+        XCTAssertFalse(activeFilters(in: app).exists)
+    }
+
+    private func primaryTotal(in app: XCUIApplication) -> String {
+        let total = app.staticTexts["report-primary-total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 8))
+        return total.label
+    }
+
+    private func activeFilters(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["report-filter-active"]
+    }
+
+    private func applyFilters(in app: XCUIApplication) {
+        app.buttons["report-filter-apply"].tap()
+        XCTAssertTrue(app.staticTexts["Filter This Report"].waitForNonExistence(timeout: 5))
+    }
+
+    private func setSwitch(_ identifier: String, to enabled: Bool, in app: XCUIApplication) {
+        let toggle = assertSwitch(identifier, equals: !enabled, fallbackDirection: .down, in: app)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        assertSwitch(identifier, equals: enabled, fallbackDirection: .down, in: app)
+    }
+
     private enum ScrollDirection {
         case up
         case down
@@ -316,6 +460,17 @@ final class ReportExplorerUITests: XCTestCase {
 
     private func reportCard(named title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// What the card reads once it shows, or no longer shows, that it is filtered.
+    private func reportCardLabel(named title: String, filtered: Bool, in app: XCUIApplication) -> String {
+        let card = reportCard(named: title, in: app)
+        let shown = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: filtered ? "label CONTAINS 'Filtered'" : "NOT (label CONTAINS 'Filtered')"),
+            object: card
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed)
+        return card.label
     }
 
     private func dragTowardVisibleCenter(

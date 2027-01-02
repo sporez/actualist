@@ -18,13 +18,16 @@ import Synchronization
 /// cancellation while waiting is not observed, because the wait ends when any
 /// running holder ends. A holder never acquires a second permit.
 ///
-/// Two instances, never shared. `shared` is for oracle replay cases, which hold
+/// Three instances, never shared. `shared` is for oracle replay cases, which hold
 /// a permit for the whole case (tens of seconds under load). `fileInstall` is
 /// for the store builders' short file preparation. A builder waiting on `shared`
 /// queued behind hundreds of replay cases and a hand test hit its own time limit.
+/// `storeOpen` is for the builders' store opens, which return to the main actor
+/// several times, and is taken only after `fileInstall` is released.
 final class TestFixtureGate: Sendable {
     static let shared = TestFixtureGate(limit: 4)
     static let fileInstall = TestFixtureGate(limit: 4)
+    static let storeOpen = TestFixtureGate(limit: 4)
 
     /// Release exactly once, from a `defer` right after `acquire()`.
     struct Permit {

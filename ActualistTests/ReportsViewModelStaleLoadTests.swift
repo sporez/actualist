@@ -39,6 +39,16 @@ struct ReportsViewModelStaleLoadTests {
         #expect(model.displaySnapshot?.netWorth.balance == 200_000)
         #expect(model.errorMessage == nil)
 
+        // Filters applied since are not in those numbers, so the failure shows.
+        let defaults = ReportCardKind.netWorth.explorerDefaultFilters(calendarTransfers: .all)
+        await model.load(
+            budgetID: "b", repository: repository,
+            rememberedFilters: [.netWorth: RememberedReportFilters(defaults, defaults: defaults)],
+            privacyModeEnabled: false, now: now
+        )
+        #expect(model.displaySnapshot?.netWorth.balance == 200_000)
+        #expect(model.errorMessage != nil)
+
         repository.generation += 1
         await model.load(budgetID: "b", repository: repository, privacyModeEnabled: false, now: now)
         #expect(model.snapshot == nil)
@@ -133,9 +143,13 @@ private final class GatedReportsRepository: ReportsRepositoryProtocol {
         ReportExplorerSessionIdentity(budgetID: budgetID, generation: generation)
     }
 
-    func cachedReportsDashboard(budgetID: String, range: ReportDateRange) -> ReportsDashboardSnapshot? { nil }
+    func cachedReportsDashboard(
+        budgetID: String, range: ReportDateRange, rememberedFilters: [ReportCardKind: RememberedReportFilters]
+    ) -> ReportsDashboardSnapshot? { nil }
 
-    func refreshReportsDashboard(budgetID: String, range: ReportDateRange) async throws -> ReportsDashboardSnapshot {
+    func refreshReportsDashboard(
+        budgetID: String, range: ReportDateRange, rememberedFilters: [ReportCardKind: RememberedReportFilters]
+    ) async throws -> ReportsDashboardSnapshot {
         guard let balance = netWorth[budgetID] else { throw LocalFirstTestSyncError.failed }
         let result = Self.snapshot(range: range, netWorth: balance)
         if budgetID == gated {

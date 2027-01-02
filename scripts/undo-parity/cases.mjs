@@ -107,6 +107,33 @@ export const CASES = [
   { id: 'move-dining-to-groceries', kind: 'move', input: { month: BUDGET_MONTH, fromID: 'cat-dining', toID: 'cat-groceries', amount: 4000 } },
   { id: 'create-simple', kind: 'create', input: { accountID: 'acct-checking', categoryID: 'cat-dining', amount: -900, date: '2026-09-10' } },
   { id: 'edit-amount-payee', kind: 'edit', input: { transactionID: 't-simple', amount: -2600, newPayeeName: 'Corner Shop' } },
+  // An account picked as the payee of a plain row: the edit adds the other leg and its undo deletes it. The
+  // row keeps its category only when the account is off budget.
+  {
+    id: 'edit-to-transfer',
+    kind: 'edit-to-transfer',
+    input: { prior: [], transactionID: 't-simple', payeeID: 'payee-xfer-card' },
+  },
+  {
+    id: 'edit-to-transfer-off-budget',
+    kind: 'edit-to-transfer',
+    input: { prior: [], offBudget: ['acct-card'], transactionID: 't-simple', payeeID: 'payee-xfer-card' },
+  },
+  {
+    id: 'edit-to-transfer-merged-category',
+    kind: 'edit-to-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-old', mergedInto: 'cat-dining' }] },
+      prior: [{ id: 't-simple', payee: 'payee-grocer', category: 'cat-old' }],
+      transactionID: 't-simple',
+      payeeID: 'payee-xfer-card',
+    },
+  },
+  {
+    id: 'edit-to-transfer-uncategorized',
+    kind: 'edit-to-transfer',
+    input: { prior: [], transactionID: 't-uncat', payeeID: 'payee-xfer-card' },
+  },
   { id: 'delete-simple', kind: 'delete', input: { transactionID: 't-simple' } },
   { id: 'delete-split', kind: 'delete', input: { transactionID: 't-split' } },
   { id: 'delete-split-with-transfer', kind: 'delete', input: { transactionID: 't-mixed' } },

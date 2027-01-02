@@ -198,6 +198,7 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
     nonisolated let writeEntered = TestLatch()
     nonisolated let writeRelease = TestLatch()
     private let transferRequiredIDs: Set<String>
+    private let choices: CategoryChoices
     private var createStarted = false
     private var createStartedWaiters: [CheckedContinuation<Void, Never>] = []
     private var createContinuation: CheckedContinuation<Void, Never>?
@@ -213,7 +214,8 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
         suspendTransferChecks: Bool = false,
         suspendDeletes: Bool = false,
         suspendWrites: Bool = false,
-        transferRequiredIDs: Set<String> = []
+        transferRequiredIDs: Set<String> = [],
+        choices: CategoryChoices = CategoryChoices(groups: [], categories: [])
     ) {
         self.refreshPending = refreshPending
         self.rejectCreates = rejectCreates
@@ -222,6 +224,7 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
         self.suspendDeletes = suspendDeletes
         self.suspendWrites = suspendWrites
         self.transferRequiredIDs = transferRequiredIDs
+        self.choices = choices
     }
 
     func waitUntilCreateStarted() async {
@@ -253,6 +256,8 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
         deleteContinuation?.resume()
         deleteContinuation = nil
     }
+
+    func categoryChoices(budgetID: String) async throws -> CategoryChoices { choices }
 
     func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         if rejectCreates { throw LocalFirstError.refusedChange("Duplicate category") }

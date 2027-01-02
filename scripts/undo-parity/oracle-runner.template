@@ -432,6 +432,18 @@ async function perform(item, send) {
       });
       return;
     }
+    case 'edit-to-transfer': {
+      // TransactionEdit.tsx onSave after picking an account as the payee: the handler's transfer.ts
+      // onUpdate adds the other leg.
+      const fetched = await fetchFlat([input.transactionID]);
+      const edited = updateTransaction(fetched, {
+        ...fetched.find(t => t.id === input.transactionID),
+        payee: input.payeeID,
+      }).data;
+      const { added, deleted, updated } = diffItems(fetched, edited);
+      await send('transactions-batch-update', { added, deleted, updated, learnCategories: true });
+      return;
+    }
     case 'delete': {
       // TransactionEdit.tsx onDelete: only the diff's deleted list is sent.
       const fetched = await fetchFlat([input.transactionID]);
@@ -551,7 +563,7 @@ test(
           seedPrior(item.input.prior);
           record.stateBefore = await accountState();
         }
-        if (item.kind === 'make-transfer') await seedUnlinked(item.input);
+        if (['make-transfer', 'edit-to-transfer'].includes(item.kind)) await seedUnlinked(item.input);
         record.rowsBefore = await rowsOf();
         record.handlerCall = [];
         record.handlerResults = [];

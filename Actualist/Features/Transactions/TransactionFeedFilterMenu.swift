@@ -1,24 +1,24 @@
 import SwiftUI
 
 struct TransactionFeedFilterMenu: View {
+    @Environment(AppState.self) private var appState
 
     let viewModel: AccountTransactionsViewModel
-    let budgetID: String?
-    let repository: any TransactionRepositoryProtocol
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    var onRestoreDefault: (() -> Void)?
 
     var body: some View {
         TransactionStatusFilterMenu(
-            selection: viewModel.statusFilter,
+            selection: viewModel.filterSelection.chosenPreset,
             onMoreFilters: onMoreFilters,
             onSavedFilters: onSavedFilters,
-            onSelect: selectFilter
+            onRestoreDefault: onRestoreDefault,
+            onSelect: { filter in
+                viewModel.filterReplacement.replace(
+                    with: .preset(filter), from: .list, in: TransactionFilterContext(appState)
+                )
+            }
         )
     }
-
-    private func selectFilter(_ filter: TransactionStatusFilter) {
-        Task { await viewModel.selectFilter(filter, budgetID: budgetID, repository: repository) }
-    }
-
 }

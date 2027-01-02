@@ -67,6 +67,18 @@ extension TransactionEditorViewModelTests {
         #expect(TransactionRowSemantics.project(sameBudgetTransfer, lookup: lookup).categoryText == "Account Transfer")
     }
 
+    @Test(arguments: [("SQ *COFFEE 42", "SQ *COFFEE 42"), (" ", nil), (nil, nil)] as [(String?, String?)])
+    func theImportedPayeeStaysWhenAnotherPayeeIsChosen(stored: String?, shown: String?) {
+        let model = TransactionEditorViewModel(editing: ActualTransaction(
+            id: "txn", account: "checking", date: "2026-07-17", amount: -450, payee: "coffee", payeeName: "Coffee",
+            importedPayee: stored, category: nil, notes: nil, cleared: true
+        ))
+        #expect(model.importedPayeeText == shown)
+        model.selectedPayeeID = "transfer-savings"
+        model.payeeName = "Savings"
+        #expect(model.importedPayeeText == shown)
+    }
+
     @Test func formatsTypedDigitsAsCents() {
         let model = TransactionEditorViewModel()
 

@@ -163,24 +163,48 @@ struct ReportExplorerViewModelTests {
         await model.load(budgetID: "budget", repository: repository, privacyModeEnabled: false)
 
         #expect(model.query.filters == filters)
-        #expect(model.activeFilterCount == 5)
+        #expect(model.hasActiveFilters)
         #expect(repository.requestedQueries == [model.query])
     }
 
-    @Test func eachReportStartsFromItsOwnDefaultFiltersWithNoActiveFilterCount() throws {
+    @Test func eachReportStartsFromItsOwnDefaultFiltersWithNoActiveFilters() throws {
         let now = try reportDate(year: 2026, month: 1, day: 31)
         let netWorth = ReportExplorerViewModel(reportCard: .netWorth, now: now)
         let spending = ReportExplorerViewModel(reportCard: .monthComparison, now: now)
 
         #expect(netWorth.query.filters.includesOffBudget)
         #expect(!spending.query.filters.includesOffBudget)
-        #expect(netWorth.activeFilterCount == 0)
-        #expect(spending.activeFilterCount == 0)
+        #expect(!netWorth.hasActiveFilters)
+        #expect(!spending.hasActiveFilters)
 
         var withoutOffBudget = netWorth.query.filters
         withoutOffBudget.includesOffBudget = false
         netWorth.applyFilters(withoutOffBudget)
-        #expect(netWorth.activeFilterCount == 1)
+        #expect(netWorth.hasActiveFilters)
+
+        // Every filter is enough by itself, for a report that has it.
+        let changes: [(inout ReportExplorerFilters) -> Void] = [
+            { $0.accounts = .only([]) },
+            { $0.includesOffBudget.toggle() },
+            { $0.categories = .only([]) },
+            { $0.includesHiddenCategories = false },
+            { $0.includesUncategorized = false },
+            { $0.transfers = .all },
+        ]
+        let activeByMetric: [(ReportExplorerMetric, [Bool])] = [
+            (.netWorth, [true, true, false, false, false, false]),
+            (.budgetOverview, [true, true, true, true, true, false]),
+            (.cashFlow, [true, true, true, true, true, true]),
+        ]
+        for (metric, expected) in activeByMetric {
+            let defaults = ReportExplorerFilters.defaults(for: metric)
+            let active = changes.map { change -> Bool in
+                var filters = defaults
+                change(&filters)
+                return filters.differ(from: defaults, for: metric)
+            }
+            #expect(active == expected)
+        }
     }
 
     @Test func calendarDetailStartsFromItsCardsAccountsAndTransfers() throws {
@@ -194,15 +218,15 @@ struct ReportExplorerViewModelTests {
         #expect(calendar.query.filters.transfers == .transfers)
         #expect(calendar.query.filters.transferRule == .link)
         #expect(cashFlow.query.filters.transferRule == .payee)
-        #expect(calendar.activeFilterCount == 0)
+        #expect(!calendar.hasActiveFilters)
         #expect(!cashFlow.query.filters.includesOffBudget)
         #expect(cashFlow.query.filters.transfers == .nonTransfers)
-        #expect(cashFlow.activeFilterCount == 0)
+        #expect(!cashFlow.hasActiveFilters)
 
         var allTransfers = calendar.query.filters
         allTransfers.transfers = .all
         calendar.applyFilters(allTransfers)
-        #expect(calendar.activeFilterCount == 1)
+        #expect(calendar.hasActiveFilters)
     }
 
     @Test func netWorthNormalizesUnsupportedCategoryVisibilityFilters() async throws {
@@ -248,6 +272,33 @@ struct ReportExplorerViewModelTests {
         #expect(model.displaySnapshot?.filterCatalog.accounts.first?.name != "Private Checking")
         #expect(model.displaySnapshot?.filterCatalog.categories.first?.name != "Private Groceries")
         #expect(model.displaySnapshot?.query == source.query)
+    }
+
+    @Test func rememberedFiltersDropDeletedItemsBeforeTheReportIsShown() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
+        let model = ReportExplorerViewModel(reportCard: .cashFlow)
+        var filters = model.defaultFilters
+        filters.accounts = .only(["checking", "deleted"])
+        let remembered = RememberedReportFilters(filters, defaults: model.defaultFilters)
+        state.setRememberedReportFilters(remembered, for: .cashFlow, budgetID: "budget")
+        let catalog = ReportExplorerFilterCatalog(accounts: ["checking", "savings"].map {
+            ReportExplorerAccountFilterOption(id: $0, name: $0, isOffBudget: false, isClosed: false)
+        }, categories: [])
+        let repository = ControlledExplorerRepository(plans: ["budget": [
+            .snapshot(makeSnapshot(query: model.query, total: 1, catalog: catalog)),
+            .snapshot(makeSnapshot(query: model.query, total: 2, catalog: catalog)),
+        ]])
+
+        model.openFilters(budgetID: "budget", memory: state)
+        await model.load(budgetID: "budget", repository: repository, privacyModeEnabled: false)
+
+        #expect(repository.requestedQueries.map(\.filters.accounts) == [.only(["checking", "deleted"]), .only(["checking"])])
+        #expect(model.filters.accounts == .only(["checking"]))
+        #expect(model.hasActiveFilters)
+        #expect(model.snapshot?.totals.net == 2)
+        // Opening a report writes nothing, so an account that comes back is chosen again.
+        #expect(state.rememberedReportFilters(for: .cashFlow, budgetID: "budget") == remembered)
     }
 
     @Test func budgetSwitchClearsOldSnapshotWhileNewBudgetIsPendingThenPublishesNewResult() async throws {
@@ -461,11 +512,14 @@ private final class ControlledExplorerRepository: ReportsRepositoryProtocol {
         )
     }
 
-    func cachedReportsDashboard(budgetID: String, range: ReportDateRange) -> ReportsDashboardSnapshot? { nil }
+    func cachedReportsDashboard(
+        budgetID: String, range: ReportDateRange, rememberedFilters: [ReportCardKind: RememberedReportFilters]
+    ) -> ReportsDashboardSnapshot? { nil }
 
     func refreshReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) async throws -> ReportsDashboardSnapshot {
         throw ExplorerTestError.failed
     }

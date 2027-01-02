@@ -150,6 +150,10 @@ struct MakeTransferTests {
         #expect(try await harness.totals() == totals)
 
         let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).first)
+        let lines = try await harness.store.history
+            .budgetActionUndoPreview(actionID: action.id, budgetID: "group-1").transactionLines
+        #expect(Set(lines.map { "\($0.payeeName ?? "-") · \($0.accountName ?? "-")" })
+            == ["Card Payment · Checking", "Payment · Savings"])
         try await harness.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
         #expect(try await harness.ledger() == before)
         try await harness.sync(["savings", "checking"])

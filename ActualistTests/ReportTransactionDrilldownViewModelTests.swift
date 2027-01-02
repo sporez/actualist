@@ -281,13 +281,16 @@ private final class ControlledReportDrilldownRepository: ReportsRepositoryProtoc
         )
     }
 
-    func cachedReportsDashboard(budgetID: String, range: ReportDateRange) -> ReportsDashboardSnapshot? {
+    func cachedReportsDashboard(
+        budgetID: String, range: ReportDateRange, rememberedFilters: [ReportCardKind: RememberedReportFilters]
+    ) -> ReportsDashboardSnapshot? {
         nil
     }
 
     func refreshReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) async throws -> ReportsDashboardSnapshot {
         throw ReportDrilldownTestError.failed
     }

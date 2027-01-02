@@ -1,13 +1,15 @@
 import SwiftUI
 
 enum TransactionFilterFocus: Hashable {
+    case name
     case amount(TransactionFilterConditionDraft.ID)
     case endAmount(TransactionFilterConditionDraft.ID)
     case text(TransactionFilterConditionDraft.ID)
 }
 
 /// One condition of the filter editor. Date and amount have a switch; an
-/// account, payee or category condition is off while nothing is chosen.
+/// account, payee, category, group or notes condition is off while nothing is chosen, and
+/// cleared, reconciled and transfer are off at Any.
 struct TransactionFilterConditionCard: View {
     @Environment(\.locale) private var locale
     @Bindable var workflow: TransactionFilterWorkflow
@@ -19,7 +21,9 @@ struct TransactionFilterConditionCard: View {
             switch draft.field {
             case .date: dateContent
             case .amount: amountContent
-            case .account, .payee, .category: identifierContent
+            case .account, .payee, .category, .categoryGroup: identifierContent
+            case .notes: notesContent
+            case .cleared, .reconciled, .transfer: flagContent
             }
             if workflow.canRemove(draft) {
                 Button("Remove Condition", systemImage: "minus.circle", role: .destructive) {
@@ -141,7 +145,49 @@ struct TransactionFilterConditionCard: View {
             .reviewSheetFieldStyle()
     }
 
-    // MARK: - Account, payee and category
+    // MARK: - Notes
+
+    @ViewBuilder
+    private var notesContent: some View {
+        heading
+        Picker("Notes condition", selection: $draft.notes.operation) {
+            ForEach(TransactionQueryNotesOperation.allCases, id: \.self) {
+                Text(RulePresentation.operationName($0.rawValue)).tag($0)
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("transaction-filter-operation-notes")
+        TextField("Notes", text: $draft.notes.text)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .submitLabel(.done)
+            .onSubmit { focus.wrappedValue = nil }
+            .focused(focus, equals: .text(draft.id))
+            .reviewSheetFieldStyle()
+            .accessibilityIdentifier("transaction-filter-text-notes")
+        if let explanation = draft.notes.explanation {
+            ReviewSheetFootnote(explanation)
+        }
+    }
+
+    // MARK: - Cleared, reconciled and transfer
+
+    /// A further condition on the same field is removed rather than set to any.
+    @ViewBuilder
+    private var flagContent: some View {
+        heading
+        Picker("\(draft.field.title) condition", selection: $draft.flag) {
+            if draft.flag == nil || !workflow.canRemove(draft) {
+                Text("Any").tag(Bool?.none)
+            }
+            Text("Yes").tag(Bool?.some(true))
+            Text("No").tag(Bool?.some(false))
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("transaction-filter-flag-\(draft.field.rawValue)")
+    }
+
+    // MARK: - Account, payee, category and group
 
     @ViewBuilder
     private var identifierContent: some View {
@@ -159,6 +205,9 @@ struct TransactionFilterConditionCard: View {
                 .focused(focus, equals: .text(draft.id))
                 .reviewSheetFieldStyle()
                 .accessibilityIdentifier("transaction-filter-text-\(draft.field.rawValue)")
+            if let explanation = draft.identifier.explanation {
+                ReviewSheetFootnote(explanation)
+            }
         } else {
             selectionLink
             identifierOperationPicker

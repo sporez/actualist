@@ -29,6 +29,12 @@ final class ReportExplorerViewModel {
     /// The explorer reads the same tables as the reports cache.
     static let followedCaches: Set<BudgetCache> = [.reports]
     private var activeSessionIdentity: ReportExplorerSessionIdentity?
+    /// Whether this budget remembers the report's filters.
+    private(set) var remembersFilters = false
+    /// The budget the filters belong to; nil until the report first loads.
+    @ObservationIgnored private var filtersBudgetID: String?
+    /// Remembered filters that may name deleted accounts or categories, until a load brings the current ones.
+    @ObservationIgnored private var uncheckedFilters: RememberedReportFilters?
 
     init(
         reportCard: ReportCardKind,
@@ -87,20 +93,7 @@ final class ReportExplorerViewModel {
               case .transactions(let request) = drilldown else { return nil }
         return request
     }
-    var activeFilterCount: Int {
-        let filters = query.filters
-        let defaults = defaultFilters
-        var count = 0
-        if filters.accounts != defaults.accounts { count += 1 }
-        if query.metric.supportsCategoryFilters, filters.categories != defaults.categories { count += 1 }
-        if filters.includesOffBudget != defaults.includesOffBudget { count += 1 }
-        if query.metric.supportsActivityVisibility,
-           filters.includesHiddenCategories != defaults.includesHiddenCategories { count += 1 }
-        if query.metric.supportsActivityVisibility,
-           filters.includesUncategorized != defaults.includesUncategorized { count += 1 }
-        if query.metric.supportsTransferFilter, filters.transfers != defaults.transfers { count += 1 }
-        return count
-    }
+    var hasActiveFilters: Bool { filters.differ(from: defaultFilters, for: query.metric) }
 
     func selectPreset(_ preset: ReportExplorerRangePreset, now: Date = ReportClock.now) {
         guard !usesComparisonMonthSelection else { return }
@@ -171,12 +164,40 @@ final class ReportExplorerViewModel {
         )
     }
 
+    /// Starts `budgetID`'s report from its remembered filters, or the card's own. The same budget
+    /// keeps the filters on screen.
+    func openFilters(budgetID: String, memory: any ReportFilterMemory) {
+        guard filtersBudgetID != budgetID else { return }
+        filtersBudgetID = budgetID
+        let remembered = memory.rememberedReportFilters(for: reportCard, budgetID: budgetID)
+        remembersFilters = remembered != nil
+        uncheckedFilters = remembered
+        setFiltersBeforeLoading(remembered?.filters(defaults: defaultFilters) ?? defaultFilters)
+    }
+
+    /// Applies the filter sheet's draft and, only then, what the report remembers.
+    func apply(_ draft: ReportExplorerFilterDraft, memory: any ReportFilterMemory) {
+        applyFilters(draft.filters)
+        remembersFilters = draft.remembersFilters
+        let remembered = remembersFilters ? RememberedReportFilters(filters, defaults: defaultFilters) : nil
+        uncheckedFilters = remembered
+        guard let filtersBudgetID else { return }
+        memory.setRememberedReportFilters(remembered, for: reportCard, budgetID: filtersBudgetID)
+    }
+
+    /// What the report shows while its filters differ from the card's; nil otherwise.
+    var activeFilterTitle: String? {
+        guard hasActiveFilters else { return nil }
+        return remembersFilters ? "Remembered Filters" : "Filters"
+    }
+
     func load(using appState: AppState) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
             bind(to: nil)
             loadState = .failed("No budget is open. Open a budget to see this report.")
             return
         }
+        openFilters(budgetID: budgetID, memory: appState)
         changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         await load(
             budgetID: budgetID,
@@ -216,6 +237,14 @@ final class ReportExplorerViewModel {
                   activeSessionIdentity == requestedSessionIdentity,
                   repository.reportExplorerSessionIdentity(budgetID: budgetID) == requestedSessionIdentity,
                   !Task.isCancelled else {
+                return
+            }
+            if let current = currentFilters(in: loaded.filterCatalog), current != filters {
+                setFiltersBeforeLoading(current)
+                await load(
+                    budgetID: budgetID, repository: repository,
+                    privacyModeEnabled: isPrivacyModeEnabled, currency: currency
+                )
                 return
             }
             snapshot = loaded
@@ -281,6 +310,20 @@ final class ReportExplorerViewModel {
 
     func formatted(_ amount: Int) -> String {
         currency.formatted(amount)
+    }
+
+    /// The remembered filters as this budget's accounts and categories allow, once per restore.
+    private func currentFilters(in catalog: ReportExplorerFilterCatalog) -> ReportExplorerFilters? {
+        defer { uncheckedFilters = nil }
+        return uncheckedFilters?.filters(for: query.metric, defaults: defaultFilters, catalog: catalog)
+    }
+
+    /// For a load about to read them; `updateQuery` would ask for another one.
+    private func setFiltersBeforeLoading(_ filters: ReportExplorerFilters) {
+        query = ReportExplorerQuery(
+            metric: query.metric, startDay: query.startDay, endDay: query.endDay,
+            interval: query.interval, filters: filters
+        )
     }
 
     private func updateQuery(

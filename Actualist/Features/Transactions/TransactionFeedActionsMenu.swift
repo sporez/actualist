@@ -6,20 +6,18 @@ struct TransactionFeedActionsMenu: View {
     @Environment(AppState.self) private var appState
     #endif
     let viewModel: AccountTransactionsViewModel
-    let budgetID: String?
-    let repository: any TransactionRepositoryProtocol
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    let onRestoreDefault: (() -> Void)?
     let onSelectTransactions: () -> Void
 
     var body: some View {
         Menu {
             TransactionFeedFilterMenu(
                 viewModel: viewModel,
-                budgetID: budgetID,
-                repository: repository,
                 onMoreFilters: onMoreFilters,
-                onSavedFilters: onSavedFilters
+                onSavedFilters: onSavedFilters,
+                onRestoreDefault: onRestoreDefault
             )
             #if DEBUG && targetEnvironment(simulator)
             if NotificationReviewFixture.enabled(in: appState) {

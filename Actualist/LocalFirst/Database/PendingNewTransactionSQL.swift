@@ -66,6 +66,42 @@ enum PendingNewTransactionSQL {
         }
     }
 
+    #if DEBUG
+    /// Settings → Developer only. A review is kept for good, so nothing a sync observes can make a
+    /// transaction new twice; this forgets the reviews of the chosen ones first. They are recorded as
+    /// already delivered, so no alert follows. Every other marker stays as it is, delivered or not.
+    /// Unless each one is still live in the account it was chosen from, nothing is written.
+    static func recordChosenAsNew(_ transactionIDsByAccount: [String: [String]], in database: isolated BudgetDatabase) throws {
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+            let columns = try database.columnSet(for: "transactions", db: db)
+            let split = TransactionSplitQueryExpressions(columns: columns)
+            let accounts = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
+            for (accountID, transactionIDs) in transactionIDsByAccount {
+                for transactionID in transactionIDs {
+                    let isLive = try Bool.fetchOne(
+                        db,
+                        sql: """
+                            SELECT 1 FROM transactions t \(split.parentJoin())
+                            WHERE t.id = ? AND \(split.qualifiedAccount) = ? AND \(split.liveEffectivePredicate())
+                            """,
+                        arguments: [transactionID, accountID]
+                    ) ?? false
+                    guard isLive, accounts[accountID] != nil else { throw NewMarkerError.transactionsChanged }
+                    try db.execute(
+                        sql: "DELETE FROM actualist_pending_new_transactions WHERE transaction_id = ? AND reviewed_at IS NOT NULL",
+                        arguments: [transactionID]
+                    )
+                }
+            }
+            try recordPendingNewTransactions(.init(
+                transactionIDsByAccount: transactionIDsByAccount, source: .remoteSync,
+                notificationID: nil, notificationAlreadyAcknowledged: true
+            ), in: database, db: db)
+        }
+    }
+    #endif
+
     static func migrateLegacyPendingNewTransactions(_ transactionIDsByAccount: [String: [String]], in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
             guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
@@ -211,10 +247,23 @@ enum PendingNewTransactionSQL {
         }
     }
 
+    static func transactionIDs(
+        _ ids: Set<String>,
+        hiddenBy query: TransactionFeedQuery,
+        in database: isolated BudgetDatabase
+    ) throws -> Set<String> {
+        try database.queue.read { db in
+            try TransactionQuerySQL.transactionIDs(ids, hiddenBy: query, in: database, db: db)
+        }
+    }
+
+    /// `hiddenBy` limits the review to the IDs that filter still hides, decided in the write itself so
+    /// a transaction that came to match it keeps its marker.
     static func migrateLegacyAndReviewPendingNewTransactions(
         _ legacyTransactionIDsByAccount: [String: [String]],
         transactionIDs: Set<String>,
         accountID: String?,
+        hiddenBy query: TransactionFeedQuery? = nil,
         in database: isolated BudgetDatabase
     ) throws -> Int {
         try database.queue.write { db in
@@ -222,6 +271,9 @@ enum PendingNewTransactionSQL {
             try migrateLegacyPendingNewTransactions(legacyTransactionIDsByAccount, in: database, db: db)
             let reviewedAt = Date().timeIntervalSince1970
             var reviewedCount = 0
+            let transactionIDs = try query.map {
+                try TransactionQuerySQL.transactionIDs(transactionIDs, hiddenBy: $0, in: database, db: db)
+            } ?? transactionIDs
             for transactionID in transactionIDs where !transactionID.isEmpty {
                 if let accountID {
                     try db.execute(

@@ -51,8 +51,6 @@ struct TransactionSavedFilterReadTests {
             ("Boolean amount", #""amount","value":{"num1":100,"num2":true}"#),
             ("Missing bound", #""amount","value":{"num1":100}"#),
             ("Scalar range", #""amount","value":100"#),
-            ("Unknown option", #""amount","value":{"num1":1,"num2":2},"options":{"month":true}"#),
-            ("Text direction", #""amount","value":{"num1":1,"num2":2},"options":{"inflow":"yes"}"#),
         ]
         var fixtures: [(String?, String?, String)] = [
             ("not json", "and", "Malformed"),
@@ -60,7 +58,8 @@ struct TransactionSavedFilterReadTests {
             ("[{\"field\":\"future\",\"op\":\"is\",\"value\":\"x\",\"futureKey\":1}]", "and", "Unknown key"),
             ("[{\"field\":\"date\",\"op\":\"gt\",\"value\":\"2026-09\"}]", "and", "Month with a day operator"),
             ("[{\"field\":\"amount\",\"op\":\"gt\",\"value\":\"100\"}]", "and", "Text amount"),
-            ("[{\"field\":\"notes\",\"op\":\"contains\",\"value\":\"x\"}]", "and", "Unsupported field"),
+            (#"[{"field":"notes","op":"hasTags","value":"trip","type":"string","customName":"Tag: trip","queryFilter":{"$and":[]}}]"#, "and", "Named query"),
+            (#"[{"customName":"Selected","queryFilter":{"id":{"$oneof":["t"]}}}]"#, "and", "Raw query"),
         ]
         // Each is joined by `or` with a valid condition, and the whole filter stays unsupported.
         for (name, body) in malformedRanges {
@@ -76,6 +75,9 @@ struct TransactionSavedFilterReadTests {
                 tombstone: false
             )
             #expect(!filter.isSupported)
+            // Only a condition Actual itself runs is one Actualist merely lacks.
+            let isLacking = ["Named query", "Raw query"].contains(name)
+            if case .unsupported = filter.compatibility { #expect(isLacking) } else { #expect(!isLacking) }
             #expect(filter.rawConditionsJSON == raw)
             #expect(filter.rawName == name)
             #expect(filter.queryConditions == nil)

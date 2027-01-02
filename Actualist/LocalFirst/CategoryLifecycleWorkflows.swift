@@ -12,6 +12,13 @@ final class CategoryLifecycleWorkflows {
         self.store = store
     }
 
+    func categoryChoices(budgetID: String) async throws -> CategoryChoices {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let choices = try await CategoryGroupSQL.fetchCategoryChoices(in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return choices
+    }
+
     func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.createCategoryMessages(

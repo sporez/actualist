@@ -152,7 +152,8 @@ struct TransactionStructuredQueryDatabaseTests {
         #expect(nullPage.transactions.map(\.id) == ["split-parent"])
         #expect(nullPage.matchingTransactionIDs == ["split-parent"])
         #expect(blankPage.totalMatchCount == 0)
-        #expect(blankNegativePage.totalMatchCount == 0)
+        // No row has an empty ID, so every row is another one.
+        #expect(blankNegativePage.matchingTransactionIDs == notMarketPage.matchingTransactionIDs.union(["split-match"]))
         #expect(oneOfPage.transactions.map(\.id) == ["split-parent"])
         #expect(oneOfPage.matchingTransactionIDs == ["split-parent", "split-match"])
         #expect(emptyOneOfPage.totalMatchCount == 0)
@@ -160,7 +161,7 @@ struct TransactionStructuredQueryDatabaseTests {
             "checking-new", "split-parent", "split-context", "savings-row",
         ])
         #expect(notOneOfPage.matchingTransactionIDs == notMarketPage.matchingTransactionIDs)
-        #expect(emptyNotOneOfPage.totalMatchCount == 0)
+        #expect(emptyNotOneOfPage.matchingTransactionIDs == blankNegativePage.matchingTransactionIDs)
     }
 
     @Test func scalarNullCategoryExcludesTransfersAndSplitParentsAcrossTransferStorageShapes() async throws {

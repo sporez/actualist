@@ -1,7 +1,7 @@
 import Foundation
 
 /// Split / transfer / simple topology recorded with a transaction gesture.
-/// Topology-changing edits are visible in History but not undoable in v1.
+/// Of the edits that change it, only adding a transfer's other side can be undone.
 enum BudgetTransactionGraph: Equatable, Sendable {
     case simple
     case transfer(pairedID: String)
@@ -113,9 +113,12 @@ struct EditTransactionInverse: Codable, Equatable, Sendable {
     var primaryAfter: TransactionUndoSnapshot
     var relatedBefore: [TransactionUndoSnapshot]
     var relatedAfter: [TransactionUndoSnapshot]
+    /// The edit changed a split or transfer's shape. `isReversible` says whether History can undo it.
     var unsafeGraph: Bool
     var createdPayeeID: String?
     var learning: BudgetActionLearningSideEffect
+    /// Nil for any other edit, and for one recorded before this was stored.
+    var transferConversion: TransferConversionFacts? = nil
 
     var allAfterSnapshots: [TransactionUndoSnapshot] {
         [primaryAfter] + relatedAfter

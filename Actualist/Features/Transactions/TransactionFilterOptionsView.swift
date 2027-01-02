@@ -29,7 +29,7 @@ private struct TransactionFilterDraftOptions: View {
                 .background(ActualistTheme.control, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.control, style: .continuous))
                 .accessibilityIdentifier("transaction-filter-options-search")
 
-            if field == .payee || field == .category {
+            if field != .account {
                 nullOption
             }
 
@@ -53,12 +53,11 @@ private struct TransactionFilterDraftOptions: View {
     }
 
     private var nullOption: some View {
-        let title = field == .category ? "No category" : "No payee"
-        return Button {
+        Button {
             workflow.setNullSelection(in: draft.id, isSelected: !draft.identifier.includesNull)
         } label: {
             HStack(spacing: 12) {
-                Text(title)
+                Text("No \(field.name)")
                     .font(.body)
                     .foregroundStyle(ActualistTheme.primaryText)
                 Spacer()

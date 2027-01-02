@@ -6,12 +6,14 @@ protocol ReportsRepositoryProtocol: AnyObject {
 
     func cachedReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) -> ReportsDashboardSnapshot?
 
     func refreshReportsDashboard(
         budgetID: String,
-        range: ReportDateRange
+        range: ReportDateRange,
+        rememberedFilters: [ReportCardKind: RememberedReportFilters]
     ) async throws -> ReportsDashboardSnapshot
 
     func reportExplorerSnapshot(

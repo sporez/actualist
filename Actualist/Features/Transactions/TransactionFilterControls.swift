@@ -1,9 +1,12 @@
 import SwiftUI
 
 struct TransactionStatusFilterMenu: View {
-    let selection: TransactionStatusFilter
+    /// Nil while conditions filter the list.
+    let selection: TransactionStatusFilter?
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    /// Set while Spending's default is available and not applied.
+    var onRestoreDefault: (() -> Void)?
     let onSelect: (TransactionStatusFilter) -> Void
 
     var body: some View {
@@ -18,6 +21,10 @@ struct TransactionStatusFilterMenu: View {
                 .accessibilityIdentifier("transaction-more-filters")
             Button("Saved Filters…", systemImage: "bookmark", action: onSavedFilters)
                 .accessibilityIdentifier("transaction-saved-filters")
+            if let onRestoreDefault {
+                Button("Restore Default", systemImage: "star", action: onRestoreDefault)
+                    .accessibilityIdentifier("transaction-restore-default")
+            }
         } label: {
             Label("Filter Transactions", systemImage: "line.3.horizontal.decrease")
         }
@@ -27,7 +34,7 @@ struct TransactionStatusFilterMenu: View {
 
 private struct TransactionStatusFilterOptions: View {
     let filters: [TransactionStatusFilter]
-    let selection: TransactionStatusFilter
+    let selection: TransactionStatusFilter?
     let onSelect: (TransactionStatusFilter) -> Void
 
     var body: some View {
@@ -49,12 +56,13 @@ private struct TransactionStatusFilterOptions: View {
 struct TransactionStatusFilterIndicator: View {
     let selection: TransactionStatusFilter
     let onSelect: (TransactionStatusFilter) -> Void
+    let onClear: () -> Void
 
     var body: some View {
         TransactionFilterIndicatorRow(
             clearAccessibilityLabel: "Clear \(selection.title) Filter",
             clearAccessibilityIdentifier: "transaction-filter-clear-status",
-            onClear: { onSelect(.all) }
+            onClear: onClear
         ) {
             Menu {
                 TransactionStatusFilterOptions(
@@ -63,7 +71,7 @@ struct TransactionStatusFilterIndicator: View {
                     onSelect: onSelect
                 )
             } label: {
-                TransactionFilterIndicatorLabel(
+                ActiveFilterLabel(
                     systemImage: "line.3.horizontal.decrease",
                     title: "Filtered: \(selection.title)"
                 )
@@ -80,11 +88,23 @@ struct TransactionStructuredFilterIndicator: View {
     let conditionCount: Int
     /// The saved filter's name; nil for conditions that came from none.
     let savedFilterTitle: String?
+    /// Whether the saved filter is the one Spending opens with.
+    let isDefaultFilter: Bool
     let onEdit: () -> Void
     let onClear: () -> Void
 
     private var conditionSummary: String {
         CountedNoun.text(conditionCount, "condition")
+    }
+
+    private var systemImage: String {
+        guard savedFilterTitle != nil else { return "slider.horizontal.3" }
+        return isDefaultFilter ? "star.fill" : "bookmark"
+    }
+
+    private var accessibilityTitle: String {
+        guard let savedFilterTitle else { return "More Filters" }
+        return isDefaultFilter ? "\(savedFilterTitle), default filter" : savedFilterTitle
     }
 
     var body: some View {
@@ -94,12 +114,12 @@ struct TransactionStructuredFilterIndicator: View {
             onClear: onClear
         ) {
             Button(action: onEdit) {
-                TransactionFilterIndicatorLabel(
-                    systemImage: savedFilterTitle == nil ? "slider.horizontal.3" : "bookmark",
+                ActiveFilterLabel(
+                    systemImage: systemImage,
                     title: savedFilterTitle ?? "More Filters: \(conditionCount)"
                 )
             }
-            .accessibilityLabel("\(savedFilterTitle ?? "More Filters"), \(conditionSummary)")
+            .accessibilityLabel("\(accessibilityTitle), \(conditionSummary)")
             .accessibilityHint("Edits the filter conditions")
             .accessibilityIdentifier("transaction-filter-edit-structured")
         }
@@ -137,49 +157,23 @@ private struct TransactionFilterIndicatorRow<Pill: View>: View {
     }
 }
 
-private struct TransactionFilterIndicatorLabel: View {
-    let systemImage: String
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-            Text(title)
-                .lineLimit(2)
-            Image(systemName: "chevron.down")
-                .font(.caption.weight(.bold))
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(ActualistTheme.primaryText)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-    }
-}
-
-struct TransactionActiveFilterSections: View {
-    let status: TransactionStatusFilter
-    let structuredConditionCount: Int
-    let savedFilterTitle: String?
+struct TransactionActiveFilterSection: View {
+    let pill: TransactionFilterPill?
     let onSelectStatus: (TransactionStatusFilter) -> Void
-    let onEditStructured: () -> Void
-    let onClearStructured: () -> Void
+    let onEdit: () -> Void
+    let onClear: () -> Void
 
     var body: some View {
-        Group {
-            if status != .all {
-                Section {
-                    TransactionStatusFilterIndicator(selection: status, onSelect: onSelectStatus)
+        if let pill {
+            Section {
+                switch pill {
+                case .preset(let status):
+                    TransactionStatusFilterIndicator(selection: status, onSelect: onSelectStatus, onClear: onClear)
                         .plainListRow()
-                }
-            }
-            if structuredConditionCount > 0 {
-                Section {
+                case .conditions(let count, let title, let isDefault):
                     TransactionStructuredFilterIndicator(
-                        conditionCount: structuredConditionCount,
-                        savedFilterTitle: savedFilterTitle,
-                        onEdit: onEditStructured,
-                        onClear: onClearStructured
+                        conditionCount: count, savedFilterTitle: title, isDefaultFilter: isDefault,
+                        onEdit: onEdit, onClear: onClear
                     )
                     .plainListRow()
                 }

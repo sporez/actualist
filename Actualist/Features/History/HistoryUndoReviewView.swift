@@ -62,10 +62,18 @@ struct HistoryUndoReviewView: View {
 
     private func entryRow(_ entry: HistoryUndoReviewPresentation.Entry) -> some View {
         HStack(spacing: 12) {
-            Text(entry.name)
-                .font(ActualistTypography.rowTitle(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name)
+                    .font(ActualistTypography.rowTitle(for: density))
+                    .foregroundStyle(ActualistTheme.primaryText)
+                    .lineLimit(2)
+                if let detail = entry.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
 
             Spacer(minLength: 8)
 

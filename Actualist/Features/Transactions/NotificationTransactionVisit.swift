@@ -112,8 +112,9 @@ final class NotificationTransactionVisit {
             hideSearch()
         }
 
-        guard case .reviewing(_, let candidates) = presentation.receipt else { return }
         let repository = state.transactionRepository
+        await model.loadUnfilteredIfNeeded(budgetID: opening.budgetID, repository: repository)
+        guard case .reviewing(_, let candidates) = presentation.receipt else { return }
         if reveal == nil, !candidates.isEmpty {
             if repository.cachedTransactions(budgetID: opening.budgetID, scope: .spending, query: .all) == nil {
                 await model.loadLocal(budgetID: opening.budgetID, repository: repository)
@@ -177,7 +178,7 @@ final class NotificationTransactionVisit {
                 )
                 // Once admitted, finish publishing the durable review even
                 // if disappearance cancels the visit during the SQLite write.
-                await Task { await state.clearPendingNewTransactionIDs(intent) }.value
+                _ = await Task { await state.clearPendingNewTransactionIDs(intent) }.value
                 guard review.isCurrent(request) else { return }
                 // A failed write stays pending and can retry on the next visibility event.
                 held.subtract(batch.intersection(state.pendingNewTransactionIDs(budgetID: active.budgetID)))

@@ -510,8 +510,13 @@
         "TransactionSplitQueryTests"
       ],
       "paths": [
+        "Actualist/Features/Transactions/DeletedSavedFilterCleanup.swift",
         "Actualist/Features/Transactions/SavedTransactionFilterPresentation.swift",
         "Actualist/Features/Transactions/TransactionFilterConditionDraft.swift",
+        "Actualist/Features/Transactions/TransactionFilterReplacement.swift",
+        "Actualist/Features/Transactions/TransactionFilterSelection.swift",
+        "Actualist/LocalFirst/Database/ActualTextFieldSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/TransactionConditionSQL.swift",
         "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
@@ -519,11 +524,16 @@
         "Actualist/LocalFirst/Database/TransactionSplitQueryExpressions.swift",
         "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
         "Actualist/Repositories/RuleConditionRange.swift",
+        "Actualist/Repositories/SavedFilterCondition.swift",
         "Actualist/Repositories/SavedTransactionFilterModels.swift",
         "Actualist/Repositories/TransactionQueryModels.swift",
-        "Actualist/Shared/ActualNameMatcher.swift"
+        "Actualist/Shared/ActualNameMatcher.swift",
+        "Actualist/Shared/ActualRegularExpression.swift",
+        "Actualist/Shared/ActualTagMatcher.swift",
+        "Actualist/Shared/ActualTextOperand.swift",
+        "Actualist/Shared/String+ActualNormalisation.swift"
       ],
-      "notes": "83 cases (condition 62, family 7, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all 83. Date, amount, account, payee and category conditions are covered; the notes, category group, transfer, cleared and reconciled fields are not offered by Actualist filters and have no cases."
+      "notes": "546 cases (condition 68, family 7, saved filter 8, split modes 5, display 1, clearance 15, groups 23, values 32, text 233, opened 112, round trip 15, selection 4, uncategorized 8, written 9, update 6) from real Actual filter handlers and queries, and for the opened, selection and uncategorized cases Actual's mounted account page; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all of them. Date, amount, account, payee, category, category group, notes, cleared, reconciled and transfer conditions are read and run as Actual does, and the categories and groups the pickers offer are compared. All 77 forms the web can save are also written by Actualist's editor and read back by Actual; see What the round trips cover in the harness README."
     },
     {
       "id": "transactions",
@@ -612,6 +622,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift",
         "Actualist/LocalFirst/Database/RulePreviewSQL.swift",
         "Actualist/LocalFirst/Database/RuleBalanceOfSQL.swift",
@@ -654,6 +665,7 @@
         "Actualist/Repositories/RuleRepository.swift",
         "Actualist/Repositories/RulePresentation.swift",
         "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/CategoryGroupSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift"
       ],
       "notes": "RuleEditorOracleReplayTests seeds each stored rule into a starter database, reads it through RuleSQL.fetchRules, takes the field, operator, action, stage and any/all steps the way the editor views do (RuleEditorDraftState) and saves through RuleSQL.updateRuleMessages, comparing the operators offered, the field and operator shown and the stored text with Actual's real RuleEditor. 13 cases are oracle-only (see the manifest). Not compared: editor wording, the value inputs, the add-condition and add-action buttons, an action row's field and operator lists, value text on the rules page, and RuleValueEditor's amount text state."
@@ -984,9 +996,10 @@
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
-        "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
+        "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift",
+        "Actualist/LocalFirst/Database/TransferConversionActionLogSQL.swift"
       ],
-      "notes": "26 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize, template apply x5, reconcile x10) compare Actualist's History undo with loot-core undo(); the reconcile cases compare the state after every undo of their sequence (outcome, transactions, accounts, balances and changed cells), also with the budget reopened before each, and separately every net write, where only the listed cells Actual rewrites unchanged may differ (OP-278); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
+      "notes": "37 cases (assign, move, create, edit, edit to transfer x4, delete x4, categorize, batch delete and categorize, make transfer x7, template apply x5, reconcile x10) compare Actualist's History undo with loot-core undo(); the reconcile cases compare the state after every undo of their sequence (outcome, transactions, accounts, balances and changed cells), also with the budget reopened before each, and separately every net write, where only the listed cells Actual rewrites unchanged may differ (OP-278); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
     },
     {
       "id": "encryption",

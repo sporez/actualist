@@ -228,6 +228,11 @@ final class TransactionEditorViewModel {
         return trimmed
     }
 
+    /// The bank's own text for the payee. Choosing another payee leaves it as it is.
+    var importedPayeeText: String? {
+        originalImportedPayee.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
+
     private var selectedPayeeIsTransfer: Bool {
         guard let selectedPayeeID else {
             return false

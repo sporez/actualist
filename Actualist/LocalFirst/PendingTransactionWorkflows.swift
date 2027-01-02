@@ -90,10 +90,43 @@ final class PendingTransactionWorkflows {
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
     }
 
+    /// The new transactions among `ids` that `query`'s status and conditions keep off the Spending list.
+    func newTransactionIDs(
+        _ ids: Set<String>, hiddenBy query: TransactionFeedQuery, budgetID: String
+    ) async throws -> Set<String> {
+        let database = try store.requireDatabase(for: budgetID)
+        let generation = store.budgetSessionGeneration
+        let hidden = try await PendingNewTransactionSQL.transactionIDs(ids, hiddenBy: query, in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        return hidden
+    }
+
+    #if DEBUG
+    /// Whether Settings → Developer may make transactions of the open budget new: any budget in
+    /// Actualist Dev, only the bundled demo in a Debug build of Actualist.
+    func canMarkAsNew(budgetID: String, installation: AppInstallationIdentity) -> Bool {
+        guard let opening = store.session, opening.budgetID == budgetID else { return false }
+        return opening.isDemo || installation == .development
+    }
+
+    /// `generation` is the opening the transactions were chosen in; another one is refused.
+    func markChosenAsNew(
+        _ transactionIDsByAccount: [String: [String]],
+        budgetID: String,
+        generation: Int,
+        installation: AppInstallationIdentity
+    ) async throws {
+        guard canMarkAsNew(budgetID: budgetID, installation: installation),
+              let opening = store.session, opening.generation == generation else { throw NewMarkerError.budgetUnavailable }
+        try await PendingNewTransactionSQL.recordChosenAsNew(transactionIDsByAccount, in: opening.database)
+    }
+    #endif
+
     func reviewPendingNewTransactions(
         budgetID: String,
         accountID: String?,
         transactionIDs: Set<String>,
+        hiddenBy query: TransactionFeedQuery? = nil,
         projection: [String: [String]]
     ) async throws -> (clearedCount: Int, projection: [String: [String]]) {
         let database = try store.requireDatabase(for: budgetID)
@@ -105,6 +138,7 @@ final class PendingTransactionWorkflows {
             legacyByAccount,
             transactionIDs: transactionIDs,
             accountID: accountID,
+            hiddenBy: query,
             in: database
         )
         let durable = try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database)
@@ -149,3 +183,19 @@ final class PendingTransactionWorkflows {
 }
 
 extension PendingTransactionWorkflows: BackgroundPendingTransactionPersisting {}
+
+#if DEBUG
+enum NewMarkerError: LocalizedError {
+    case budgetUnavailable
+    case transactionsChanged
+    case countNotUpdated
+
+    var errorDescription: String? {
+        switch self {
+        case .budgetUnavailable: "This budget is no longer open. Nothing was marked."
+        case .transactionsChanged: "Some of these transactions changed. Nothing was marked. Close this list and choose again."
+        case .countNotUpdated: "The transactions were marked, but the count was not updated. Try again."
+        }
+    }
+}
+#endif

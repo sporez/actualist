@@ -261,6 +261,24 @@ final class BackgroundTransactionWorkflow {
         }
     }
 
+    #if DEBUG
+    /// The pending rows as stored. Unlike `prepare` it never asks for notification permission and leaves
+    /// alerts still to be delivered alone.
+    func readPendingProjection(
+        settings: AppSettings,
+        budgetID: String,
+        store: LocalFirstActualStore
+    ) async -> PreparedProjection? {
+        let projectionGeneration = beginPendingProjectionOperation()
+        guard let projection = try? await store.pendingTransactions.reconcilePendingNewTransactionProjection(
+            budgetID: budgetID, legacyStorage: settings.pendingNewTransactionIDsByAccount
+        ) else { return nil }
+        return PreparedProjection(
+            budgetID: budgetID, projection: projection, pendingProjectionGeneration: projectionGeneration
+        )
+    }
+    #endif
+
     @discardableResult
     func applyPreparedProjection(
         _ prepared: PreparedProjection,
@@ -359,13 +377,14 @@ final class BackgroundTransactionWorkflow {
         budgetID: String,
         accountID: String?,
         transactionIDs: Set<String>,
+        hiddenBy query: TransactionFeedQuery? = nil,
         settings: AppSettings,
         store: LocalFirstActualStore
     ) async -> PendingReviewOutcome? {
         let projectionGeneration = beginPendingProjectionOperation()
         guard let result = try? await store.pendingTransactions.reviewPendingNewTransactions(
             budgetID: budgetID, accountID: accountID,
-            transactionIDs: transactionIDs,
+            transactionIDs: transactionIDs, hiddenBy: query,
             projection: settings.pendingNewTransactionIDsByAccount
         ) else { return nil }
         return PendingReviewOutcome(
@@ -377,8 +396,10 @@ final class BackgroundTransactionWorkflow {
         )
     }
 
-    func applyPendingReviewOutcome(_ outcome: PendingReviewOutcome, to settings: inout AppSettings) {
-        guard outcome.pendingProjectionGeneration == pendingProjectionGeneration else { return }
+    /// Returns false when a newer pending-ID operation superseded this one's projection.
+    @discardableResult
+    func applyPendingReviewOutcome(_ outcome: PendingReviewOutcome, to settings: inout AppSettings) -> Bool {
+        guard outcome.pendingProjectionGeneration == pendingProjectionGeneration else { return false }
         mergePendingProjection(outcome.projection, budgetID: outcome.budgetID, into: &settings)
         if outcome.clearedCount > 0 {
             debugRecorder.recordPendingIDClear(
@@ -392,6 +413,7 @@ final class BackgroundTransactionWorkflow {
             budgetID: outcome.budgetID
         )
         _ = updateApplicationBadge(in: settings)
+        return true
     }
 
     /// Returns false when a newer pending-ID operation superseded this run's

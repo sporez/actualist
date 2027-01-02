@@ -46,14 +46,8 @@ enum ReportExplorerSQL {
         case .netWorth:
             let result = try database.queue.read { db in
                 let catalog = try ReportInputSQL.reportExplorerFilterCatalog(in: database, db: db)
-                let accountIDs = reportExplorerAccountIDs(query: query, catalog: catalog)
                 return (
-                    try reportExplorerBalanceChanges(
-                        through: query.endDay,
-                        accountIDs: accountIDs,
-                        in: database,
-                        db: db
-                    ),
+                    try reportExplorerBalanceChanges(query: query, catalog: catalog, in: database, db: db),
                     catalog
                 )
             }
@@ -71,16 +65,14 @@ enum ReportExplorerSQL {
                 )
                 let budgetedByMonth: [String: Int]
                 if query.metric == .budgetOverview {
-                    let categoryIDs = reportExplorerSelectedCategoryIDs(
-                        query: query, catalog: activity.catalog, includesIncome: false
-                    )
                     budgetedByMonth = try Dictionary(uniqueKeysWithValues: ReportCalendar.monthIDs(
                         from: String(query.startDay.prefix(7)),
                         through: String(query.endDay.prefix(7))
                     ).map { month in
-                        (month, try ReportInputSQL.reportBudgetedExpenses(
+                        (month, try reportExplorerBudgetedExpenses(
                             month: month,
-                            categoryIDs: categoryIDs,
+                            query: query,
+                            catalog: activity.catalog,
                             in: database,
                             db: db
                         ))
@@ -99,12 +91,51 @@ enum ReportExplorerSQL {
         }
     }
 
-    private static func reportExplorerBalanceChanges(
-        through endDay: String,
-        accountIDs: Set<String>,
+    /// What the categories `query` counts are budgeted in `month`. Accounts have no budget, so an
+    /// account filter changes nothing here.
+    static func reportExplorerBudgetedExpenses(
+        month: String,
+        query: ReportExplorerQuery,
+        catalog: ReportExplorerFilterCatalog,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> Int {
+        try ReportInputSQL.reportBudgetedExpenses(
+            month: month,
+            categoryIDs: reportExplorerSelectedCategoryIDs(query: query, catalog: catalog, includesIncome: false),
+            in: database,
+            db: db
+        )
+    }
+
+    /// The rows `query` counts between its first and last day, for a dashboard card that has its own periods.
+    static func reportExplorerActivityDays(
+        query: ReportExplorerQuery,
+        catalog: ReportExplorerFilterCatalog,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [RawReportActivityDay] {
+        let request = try reportExplorerTransactionRequest(
+            query: query,
+            startDay: query.startDay,
+            endDay: query.activityEndDay,
+            catalog: catalog
+        )
+        return ReportInputSQL.reportActivityDays(
+            from: try TransactionQuerySQL.transactionDrilldown(request, in: database, db: db).contributingTransactions,
+            catalog: catalog
+        )
+    }
+
+    /// The balance changes of the accounts `query` counts, through its last day.
+    static func reportExplorerBalanceChanges(
+        query: ReportExplorerQuery,
+        catalog: ReportExplorerFilterCatalog,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [RawNetWorthDay] {
+        let endDay = query.endDay
+        let accountIDs = reportExplorerAccountIDs(query: query, catalog: catalog)
         guard try database.tableExists("transactions", db: db),
               try database.tableExists("accounts", db: db),
               !accountIDs.isEmpty else {

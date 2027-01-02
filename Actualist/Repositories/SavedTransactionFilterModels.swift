@@ -2,7 +2,12 @@ import Foundation
 
 enum SavedTransactionFilterCompatibility: Hashable, Sendable {
     case supported
+    /// Every condition is one Actual runs, and Actualist cannot run one of them.
     case unsupported(String)
+    /// Every condition is known, and Actual's query fails on one of them (`TransactionQueryCondition.failingText`).
+    case failing(String)
+    /// The stored data, or one of its conditions, is not a filter Actual can build.
+    case unreadable(String)
 }
 
 struct SavedTransactionFilter: Identifiable, Hashable, Sendable {
@@ -13,16 +18,31 @@ struct SavedTransactionFilter: Identifiable, Hashable, Sendable {
     let rawConditionsJSON: String?
     let conditions: [RuleCondition]?
     let queryJoin: TransactionQueryJoin?
-    let queryConditions: [TransactionQueryCondition]?
+    /// The conditions as they are stored, in order. Nil unless Actualist can run all of them.
+    let filterConditions: [SavedFilterCondition]?
     let tombstone: Bool
     let compatibility: SavedTransactionFilterCompatibility
 
     var isSupported: Bool { compatibility == .supported }
+    /// Whether these conditions can be saved. Actual also saves ones its query then fails on.
+    var isStorable: Bool { if case .failing = compatibility { true } else { isSupported } }
+    var queryConditions: [TransactionQueryCondition]? { filterConditions?.map(\.query) }
 }
 
 enum SavedTransactionFilterReadResult: Sendable {
     case available([SavedTransactionFilter])
     case unavailable(String)
+}
+
+/// One saved filter by its ID, as the last read of the list has it.
+enum SavedTransactionFilterLookup: Sendable {
+    /// The list was not read, or is unavailable.
+    case unknown
+    case live(SavedTransactionFilter)
+    /// Read, with a delete mark.
+    case deleted
+    /// Not in a list that was read, which is no proof of a deletion.
+    case missing
 }
 
 enum SavedTransactionFilterMutationError: LocalizedError, Equatable, Sendable {
@@ -49,16 +69,17 @@ enum SavedTransactionFilterMutationError: LocalizedError, Equatable, Sendable {
 
 struct SavedTransactionFilterDraft: Sendable {
     let name: String
-    let conditions: [RuleCondition]
-    let join: RuleConditionJoin
+    let conditions: [SavedFilterCondition]
+    let join: TransactionQueryJoin
 }
 
 struct SavedTransactionFilterUpdate: Sendable {
     let filterID: String
-    let name: String
+    /// `nil` leaves the name out of the save, so a newer name from another device stays.
+    let name: String?
     /// `nil` changes only the name and preserves the exact stored condition bytes.
-    let conditions: [RuleCondition]?
-    let join: RuleConditionJoin?
+    let conditions: [SavedFilterCondition]?
+    let join: TransactionQueryJoin?
 }
 
 struct SavedTransactionFilterMutationContext: Hashable, Sendable {
@@ -72,6 +93,8 @@ struct SavedTransactionFilterMutationResult: Sendable {
     let appliedMessageCount: Int
     let refreshPending: Bool
     let sessionCurrent: Bool
+    /// The filter that was written.
+    let filterID: String?
 }
 
 struct SavedTransactionFilterCommitReceipt: Sendable {
@@ -109,7 +132,15 @@ extension RuleCondition {
             self.init(savedIDCondition: id, field: "payee")
         case .category(let id):
             self.init(savedIDCondition: id, field: "category")
-        case .transfer, .transferPayee:
+        case .notes(let notes):
+            self.init(field: "notes", operation: notes.operation.rawValue, value: .string(notes.text), type: "string")
+        case .categoryGroup(let id):
+            self.init(savedIDCondition: id, field: "category_group")
+        case .flag(let flag, let isSet):
+            self.init(field: flag.rawValue, operation: "is", value: .bool(isSet), type: "boolean")
+        case .transfer(let isTransfer):
+            self.init(field: "transfer", operation: "is", value: .bool(isTransfer), type: "boolean")
+        case .transferPayee:
             return nil
         }
     }
@@ -160,7 +191,7 @@ enum SavedTransactionFilterComparator {
 
     static func duplicateConditions(
         candidate: [RuleCondition],
-        join: RuleConditionJoin,
+        join: TransactionQueryJoin,
         excludingID: String? = nil,
         among filters: [SavedTransactionFilter]
     ) -> SavedTransactionFilter? {
@@ -175,7 +206,7 @@ enum SavedTransactionFilterComparator {
 
     static func hasDuplicateConditions(
         candidate: [RuleCondition],
-        join: RuleConditionJoin,
+        join: TransactionQueryJoin,
         among filters: [SavedTransactionFilter]
     ) -> Bool {
         guard !candidate.isEmpty else { return false }
@@ -235,33 +266,30 @@ extension SavedTransactionFilter {
         tombstone: Bool
     ) -> Self {
         let effectiveOperation = conditionsOperation ?? "and"
-        let join = RuleConditionJoin(rawValue: effectiveOperation)
-        let decoded: [RuleCondition]? = rawConditionsJSON.flatMap { raw in
-            guard let data = raw.data(using: .utf8),
-                  let values = try? JSONDecoder().decode([RuleCondition].self, from: data),
-                  !values.isEmpty else { return nil }
-            return values
-        }
-        let hasKnownKeys = rawConditionsJSON.map(rawConditionsHaveOnlyKnownKeys) ?? false
-        let projected = decoded.flatMap { values -> [TransactionQueryCondition]? in
-            guard hasKnownKeys else { return nil }
-            let conditions = values.compactMap(TransactionQueryCondition.init(savedRuleCondition:))
-            guard conditions.count == values.count else { return nil }
-            return conditions
+        let join = TransactionQueryJoin(rawValue: effectiveOperation)
+        let stored: [RuleJSONValue] = rawConditionsJSON.flatMap {
+            try? JSONDecoder().decode([RuleJSONValue].self, from: Data($0.utf8))
+        } ?? []
+        let readings = stored.map(SavedFilterConditionReading.init)
+        let conditions = readings.compactMap { reading -> SavedFilterCondition? in
+            if case .supported(let condition) = reading { condition } else { nil }
         }
 
         let compatibility: SavedTransactionFilterCompatibility
         if join == nil {
-            compatibility = .unsupported("Unknown condition join")
-        } else if decoded == nil {
-            compatibility = .unsupported("Malformed, empty, or unknown condition data")
-        } else if !hasKnownKeys {
-            compatibility = .unsupported("Condition contains unknown fields")
-        } else if projected == nil {
+            compatibility = .unreadable("Unknown condition join")
+        } else if stored.isEmpty {
+            compatibility = .unreadable("Malformed or empty condition data")
+        } else if readings.contains(where: { if case .unreadable = $0 { true } else { false } }) {
+            compatibility = .unreadable("Actual cannot build a condition")
+        } else if conditions.count != stored.count {
             compatibility = .unsupported("Condition is not supported by transaction filters")
+        } else if let text = conditions.lazy.compactMap(\.query.failingText).first {
+            compatibility = .failing(text)
         } else {
             compatibility = .supported
         }
+        let rules = stored.compactMap(RuleCondition.init(savedFilterJSON:))
 
         return Self(
             id: id,
@@ -269,21 +297,12 @@ extension SavedTransactionFilter {
             rawName: name,
             conditionsOperation: conditionsOperation,
             rawConditionsJSON: rawConditionsJSON,
-            conditions: decoded,
-            queryJoin: compatibility == .supported ? TransactionQueryJoin(rawValue: effectiveOperation) : nil,
-            queryConditions: compatibility == .supported ? projected : nil,
+            conditions: !rules.isEmpty && rules.count == stored.count ? rules : nil,
+            queryJoin: compatibility == .supported ? join : nil,
+            filterConditions: compatibility == .supported ? conditions : nil,
             tombstone: tombstone,
             compatibility: compatibility
         )
-    }
-
-    private static func rawConditionsHaveOnlyKnownKeys(_ raw: String) -> Bool {
-        guard let data = raw.data(using: .utf8),
-              let values = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return false
-        }
-        let known: Set<String> = ["field", "op", "value", "type", "options"]
-        return values.allSatisfy { Set($0.keys).isSubset(of: known) }
     }
 }
 
@@ -306,18 +325,28 @@ private extension RuleConditionRange.AmountDirection {
         self == .signed ? nil : [rawValue: .bool(true)]
     }
 
-    /// Nil for options Actual does not write on an amount.
-    init?(savedOptions: [String: RuleJSONValue]?) {
-        let options = savedOptions ?? [:]
-        for (key, value) in options {
-            guard key == "inflow" || key == "outflow", case .bool = value else { return nil }
-        }
-        // Actual reads `outflow` first when both are set.
-        self = options["outflow"] == .bool(true) ? .outflow : options["inflow"] == .bool(true) ? .inflow : .signed
+    /// Actual reads `outflow` first, and any value JavaScript counts as true. It ignores every other option,
+    /// such as the `type` a report's "show activity" adds (showActivity.ts).
+    init(savedOptions: [String: RuleJSONValue]?) {
+        func isSet(_ key: String) -> Bool { savedOptions?[key]?.isTrueInJavaScript ?? false }
+        self = isSet("outflow") ? .outflow : isSet("inflow") ? .inflow : .signed
     }
 }
 
-private extension TransactionQueryCondition {
+private extension RuleJSONValue {
+    var isTrueInJavaScript: Bool {
+        switch self {
+        case .null: false
+        case .bool(let value): value
+        case .number(let value): value != 0
+        case .string(let value): !value.isEmpty
+        case .array, .object: true
+        }
+    }
+}
+
+extension TransactionQueryCondition {
+    /// Nil for a condition Actualist does not run.
     init?(savedRuleCondition condition: RuleCondition) {
         // Saved filters keep the public account name; rules store it as `acct`.
         let serialized = RuleCondition.serializedField(condition.field)
@@ -330,32 +359,42 @@ private extension TransactionQueryCondition {
         // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
         if field == "amount", condition.field == "amount" {
             guard let operation = TransactionQueryAmountOperation(rawValue: condition.operation),
-                  case .number(let value) = condition.value, value.isFinite,
-                  let direction = RuleConditionRange.AmountDirection(savedOptions: condition.options) else { return nil }
+                  case .number(let value) = condition.value, value.isFinite else { return nil }
+            let direction = RuleConditionRange.AmountDirection(savedOptions: condition.options)
             self = .amount(TransactionQueryAmountCondition(operation: operation, value: value, direction: direction))
             return
         }
         if field == "date", condition.operation == "is", case .string(let value) = condition.value,
            let period = TransactionQueryPeriod(rawValue: value) {
             // Actual reads the length of the value; its `month` and `year` options only label the field.
-            guard (condition.options ?? [:]).allSatisfy({ key, value in
-                guard case .bool = value else { return false }
-                return key == "month" || key == "year"
-            }) else { return nil }
             self = .period(period)
             return
         }
         if field == "date" {
             guard let operation = TransactionQueryDateOperation(rawValue: condition.operation),
                   case .string(let value) = condition.value,
-                  let day = TransactionQueryDay(rawValue: value),
-                  condition.options == nil || condition.options?.isEmpty == true else { return nil }
+                  let day = TransactionQueryDay(rawValue: value) else { return nil }
             self = .date(TransactionQueryDateCondition(operation: operation, day: day))
             return
         }
 
-        guard ["account", "description", "category"].contains(field) else { return nil }
-        guard condition.options == nil || condition.options?.isEmpty == true else { return nil }
+        if let flag = TransactionQueryFlag(rawValue: field) {
+            guard condition.operation == "is", case .bool(let isSet) = condition.value else { return nil }
+            self = .flag(flag, isSet)
+            return
+        }
+        if field == "transfer" {
+            guard condition.operation == "is", case .bool(let isTransfer) = condition.value else { return nil }
+            self = .transfer(isTransfer)
+            return
+        }
+        if field == "notes" {
+            guard let operation = TransactionQueryNotesOperation(rawValue: condition.operation),
+                  case .string(let text) = condition.value else { return nil }
+            self = .notes(TransactionQueryNotesCondition(operation: operation, text: text))
+            return
+        }
+        guard ["account", "description", "category", "category_group"].contains(field) else { return nil }
         // Actual leaves whatever value the field held before one of these was chosen.
         if field == "account", condition.operation == "onBudget" || condition.operation == "offBudget" {
             self = .accountOnBudget(condition.operation == "onBudget")
@@ -406,6 +445,7 @@ private extension TransactionQueryCondition {
         case "account": self = .account(value)
         case "description": self = .payee(value)
         case "category": self = .category(value)
+        case "category_group": self = .categoryGroup(value)
         default: return nil
         }
     }
@@ -413,16 +453,14 @@ private extension TransactionQueryCondition {
 
 private extension RuleConditionRange {
     init?(savedField field: String, condition: RuleCondition) {
-        let options = condition.options ?? [:]
         switch field {
         case "date":
-            guard options.isEmpty, let bounds = Self.dateBounds(condition.value) else { return nil }
+            guard let bounds = Self.dateBounds(condition.value) else { return nil }
             self = .date(bounds)
         // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
         case "amount" where condition.field == "amount":
-            guard let direction = AmountDirection(savedOptions: options),
-                  let bounds = Self.amountBounds(condition.value) else { return nil }
-            self = .amount(bounds, direction)
+            guard let bounds = Self.amountBounds(condition.value) else { return nil }
+            self = .amount(bounds, AmountDirection(savedOptions: condition.options))
         default:
             return nil
         }

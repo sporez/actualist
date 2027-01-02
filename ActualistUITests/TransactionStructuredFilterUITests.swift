@@ -6,7 +6,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testSpendingApplyClearPreservesStatusAndSearch() throws {
+    func testMoreFiltersStartsFromTheStatusAndKeepsTheSearch() throws {
         let app = launch(screen: "spending")
         selectStatus("Cleared", in: app)
         app.buttons["Search Transactions"].tap()
@@ -28,8 +28,9 @@ final class TransactionStructuredFilterUITests: XCTestCase {
 
         let structured = app.buttons["transaction-filter-clear-structured"]
         XCTAssertTrue(structured.waitForExistence(timeout: 5))
-        XCTAssertTrue(structured.label.contains("4"))
-        XCTAssertTrue(app.buttons["Clear Cleared Filter"].exists)
+        // Cleared opened as two conditions, and the four chosen here joined them under one pill.
+        XCTAssertTrue(structured.label.contains("6"), structured.label)
+        XCTAssertFalse(app.buttons["Clear Cleared Filter"].exists)
         XCTAssertEqual(search.value as? String, "market")
         let editStructured = app.buttons["transaction-filter-edit-structured"]
         XCTAssertTrue(editStructured.isHittable)
@@ -39,7 +40,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         XCTAssertTrue(structured.waitForExistence(timeout: 5))
         structured.tap()
         XCTAssertTrue(structured.waitForNonExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["Clear Cleared Filter"].exists)
+        XCTAssertFalse(app.buttons["Clear Cleared Filter"].exists)
         XCTAssertEqual(search.value as? String, "market")
     }
 

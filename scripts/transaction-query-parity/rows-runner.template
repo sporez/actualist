@@ -1,0 +1,57 @@
+// @ts-strict-ignore
+// Written by scripts/transaction-query-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout and removed after the run. Loads the recorded rows of each world, then runs the
+// account page's own last list query, exactly as the page serialized it, and the same query with
+// `splits: all` for the rows that match by themselves.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { Query } from '#shared/query';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+
+async function seedWorld(world) {
+  await global.emptyDatabase()();
+  for (const [table, rows] of Object.entries(world)) {
+    for (const row of rows) {
+      const columns = Object.keys(row);
+      db.runQuery(
+        `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+        columns.map(column => row[column]),
+      );
+    }
+  }
+  await loadMappings();
+}
+
+const run = async query => (await runHandler(handlers['query'], query, { name: 'query' })).data;
+
+test('runs every settled page query', async () => {
+  const results = [];
+  let seeded = null;
+  for (const { world, query: pageQuery, accountFilter } of plan.queries) {
+    if (seeded !== world) await seedWorld(plan.worlds[world]);
+    seeded = world;
+    const query = accountFilter ? new Query(pageQuery).filter(accountFilter).serialize() : pageQuery;
+    const grouped = await run(query);
+    const all = await run({ ...query, tableOptions: { ...query.tableOptions, splits: 'all' } });
+    const displayed = grouped.flatMap(row => [row, ...(row.subtransactions ?? [])]);
+    const physicalIDs = all.map(row => row.id).sort();
+    const displayedIDs = displayed.map(row => row.id).sort();
+    results.push({
+      physical: { ids: physicalIDs },
+      grouped: {
+        rootIDs: grouped.map(row => row.id).sort(),
+        displayedIDs,
+        contextIDs: displayedIDs.filter(id => !physicalIDs.includes(id)),
+        unmatchedIDs: displayed.filter(row => row._unmatched === true).map(row => row.id).sort(),
+      },
+    });
+  }
+  expect(results.length).toBe(plan.queries.length);
+  writeFileSync(__OUTPUT_PATH__, JSON.stringify(results));
+}, 300000);

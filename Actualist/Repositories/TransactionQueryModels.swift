@@ -98,6 +98,7 @@ enum TransactionQueryNameField: String, Hashable, Sendable {
     case account
     case payee
     case category
+    case categoryGroup = "category_group"
 }
 
 enum TransactionQueryNameOperation: String, CaseIterable, Hashable, Sendable {
@@ -106,11 +107,14 @@ enum TransactionQueryNameOperation: String, CaseIterable, Hashable, Sendable {
     case matches
 }
 
-/// A text comparison with the name of the row's account, payee or category.
+/// A text comparison with the name of the row's account, payee, category or category group.
 struct TransactionQueryNameCondition: Hashable, Sendable {
     let field: TransactionQueryNameField
     let operation: TransactionQueryNameOperation
     let text: String
+
+    /// What `matches` compares with. Nil for the others, which never read their text as anything else.
+    var operand: ActualTextOperand? { operation == .matches ? ActualTextOperand(text) : nil }
 }
 
 enum TransactionQueryIDOperation: String, CaseIterable, Hashable, Sendable {
@@ -124,50 +128,23 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
     let operation: TransactionQueryIDOperation
     let values: [String?]
 
-    static func equals(_ value: String?) -> Self {
-        Self(operation: .isEqual, values: normalizedScalar(value))
-    }
+    static func equals(_ value: String?) -> Self { Self(operation: .isEqual, values: [value]) }
 
-    static func doesNotEqual(_ value: String?) -> Self {
-        Self(operation: .isNotEqual, values: normalizedScalar(value))
-    }
+    static func doesNotEqual(_ value: String?) -> Self { Self(operation: .isNotEqual, values: [value]) }
 
-    static func oneOf(_ values: [String?]) -> Self {
-        Self(operation: .isOneOf, values: normalized(values))
-    }
+    static func oneOf(_ values: [String?]) -> Self { Self(operation: .isOneOf, values: canonical(values)) }
 
-    static func notOneOf(_ values: [String?]) -> Self {
-        Self(operation: .isNotOneOf, values: normalized(values))
-    }
+    static func notOneOf(_ values: [String?]) -> Self { Self(operation: .isNotOneOf, values: canonical(values)) }
 
     private init(operation: TransactionQueryIDOperation, values: [String?]) {
         self.operation = operation
         self.values = values
     }
 
-    private static func normalizedScalar(_ value: String?) -> [String?] {
-        guard let value else { return [nil] }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? [] : [trimmed]
-    }
-
-    private static func normalized(_ values: [String?]) -> [String?] {
-        var seen = Set<String?>()
-        var normalized: [String?] = []
-        for value in values {
-            let candidate: String?
-            if let value {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                candidate = trimmed
-            } else {
-                candidate = nil
-            }
-            if seen.insert(candidate).inserted {
-                normalized.append(candidate)
-            }
-        }
-        return normalized.sorted { lhs, rhs in
+    /// Each value once, in one order. Empty text is an ID that no row has, not nothing: Actual stores it
+    /// when an editor is left without a choice, and "is not" it then lists every row.
+    private static func canonical(_ values: [String?]) -> [String?] {
+        Set(values).sorted { lhs, rhs in
             switch (lhs, rhs) {
             case (nil, nil): false
             case (nil, _): true
@@ -176,6 +153,38 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
             }
         }
     }
+}
+
+enum TransactionQueryNotesOperation: String, CaseIterable, Hashable, Sendable {
+    case isEqual = "is"
+    case isNotEqual = "isNot"
+    case contains
+    case doesNotContain
+    case matches
+    case hasAllTags = "hasTags"
+    case hasAnyTag
+}
+
+/// A comparison with the row's own notes.
+struct TransactionQueryNotesCondition: Hashable, Sendable {
+    let operation: TransactionQueryNotesOperation
+    /// As stored. Actual ignores its case, except in tags.
+    let text: String
+
+    /// What `is`, `isNot` and `matches` compare with. The others never read their text as anything else,
+    /// so it is nil for them. Actual lowercases the text first, a pattern and a field's name included.
+    var operand: ActualTextOperand? {
+        switch operation {
+        case .isEqual, .isNotEqual, .matches: ActualTextOperand(text.actualLowercased)
+        case .contains, .doesNotContain, .hasAllTags, .hasAnyTag: nil
+        }
+    }
+}
+
+/// A yes-or-no column of the transaction. A stored null is neither.
+enum TransactionQueryFlag: String, CaseIterable, Hashable, Sendable {
+    case cleared
+    case reconciled
 }
 
 enum TransactionQueryCondition: Hashable, Sendable {
@@ -187,14 +196,27 @@ enum TransactionQueryCondition: Hashable, Sendable {
     case account(TransactionQueryIDCondition)
     case payee(TransactionQueryIDCondition)
     case category(TransactionQueryIDCondition)
+    /// The live group of the row's live category. Unlike `category`, "is nothing" keeps split parents and transfers.
+    case categoryGroup(TransactionQueryIDCondition)
     case name(TransactionQueryNameCondition)
+    case notes(TransactionQueryNotesCondition)
     /// The row's account is on (`true`) or off budget.
     case accountOnBudget(Bool)
+    case flag(TransactionQueryFlag, Bool)
     /// Actual's `transfer` condition: the row carries a transfer link (`transfer_id`).
     case transfer(Bool)
     /// The row's live payee is a transfer payee (`payee.transfer_acct`), which is how
     /// Actual's cash-flow report separates transfers.
     case transferPayee(Bool)
+
+    /// The text Actual's query fails on. A list with such a condition shows an error, never no rows.
+    var failingText: String? {
+        switch self {
+        case .notes(let condition): if case .failing? = condition.operand { condition.text } else { nil }
+        case .name(let condition): if case .failing? = condition.operand { condition.text } else { nil }
+        default: nil
+        }
+    }
 
     fileprivate var canonicalKey: String {
         switch self {
@@ -210,14 +232,20 @@ enum TransactionQueryCondition: Hashable, Sendable {
             return "amount|\(condition.operation.rawValue)|\(condition.direction.rawValue)|\(condition.value)"
         case .name(let condition):
             return "\(condition.field.rawValue)|\(condition.operation.rawValue)|\(condition.text)"
+        case .notes(let condition):
+            return "notes|\(condition.operation.rawValue)|\(condition.text)"
         case .accountOnBudget(let isOnBudget):
             return "account|onBudget|\(isOnBudget)"
+        case .flag(let flag, let isSet):
+            return "\(flag.rawValue)|\(isSet)"
         case .account(let condition):
             return idCanonicalKey(field: "account", condition: condition)
         case .payee(let condition):
             return idCanonicalKey(field: "payee", condition: condition)
         case .category(let condition):
             return idCanonicalKey(field: "category", condition: condition)
+        case .categoryGroup(let condition):
+            return idCanonicalKey(field: "category_group", condition: condition)
         case .transfer(let isTransfer):
             return "transfer|\(isTransfer)"
         case .transferPayee(let isTransfer):

@@ -178,6 +178,30 @@ extension AppState {
         settingsStore.save(settings)
     }
 
+    func defaultSpendingFilterID(budgetID: String) -> String? {
+        settings.defaultSpendingFilterIDByBudgetID[budgetID]
+    }
+
+    func setDefaultSpendingFilterID(_ filterID: String?, budgetID: String) {
+        settings.defaultSpendingFilterIDByBudgetID[budgetID] = filterID
+        settingsStore.save(settings)
+    }
+
+    func rememberedReportFilters(for card: ReportCardKind, budgetID: String) -> RememberedReportFilters? {
+        settings.rememberedReportFiltersByBudgetID[budgetID]?[card.rawValue]
+    }
+
+    func setRememberedReportFilters(
+        _ remembered: RememberedReportFilters?,
+        for card: ReportCardKind,
+        budgetID: String
+    ) {
+        var cards = settings.rememberedReportFiltersByBudgetID[budgetID] ?? [:]
+        cards[card.rawValue] = remembered
+        settings.rememberedReportFiltersByBudgetID[budgetID] = cards.isEmpty ? nil : cards
+        settingsStore.save(settings)
+    }
+
     func updateReportCardOrder(_ reportCardOrder: [ReportCardKind]) {
         settings.reportCardOrder = ReportCardOrderPreference.normalized(reportCardOrder)
         settingsStore.save(settings)
@@ -209,3 +233,5 @@ extension AppState {
 }
 
 extension AppState: BudgetGroupExpansionStore {}
+extension AppState: SpendingDefaultFilterStore {}
+extension AppState: ReportFilterMemory {}

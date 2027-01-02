@@ -13,6 +13,36 @@ struct WidgetSnapshotCoordinatorTests {
         var reloads = 0
     }
 
+    /// A publication has until one deadline, set before it is triggered, to reach the hook before its
+    /// promotion. All its work counts, and so does any wait for the main actor.
+    @MainActor
+    private final class Stage {
+        enum Outcome { case staged, oldStillCurrent, endedEarly, timedOut }
+
+        private let deadline = ContinuousClock.now + TestWait.defaultTimeout
+        private let settled = TestLatch()
+        private var result: Outcome?
+
+        /// The first result stands. One that arrives after the deadline is a timeout, also when it gets
+        /// here before the watchdog does.
+        func settle(_ outcome: Outcome) {
+            guard result == nil else { return }
+            result = ContinuousClock.now < deadline ? outcome : .timedOut
+            settled.trip()
+        }
+
+        func outcome(in coordinator: WidgetSnapshotCoordinator) async -> Outcome {
+            Task {
+                await coordinator.waitForPendingPublication()
+                settle(.endedEarly)
+            }
+            _ = await settled.wait(
+                timeout: ContinuousClock.now.duration(to: deadline), onTimeout: { self.settle(.timedOut) }
+            )
+            return result ?? .timedOut
+        }
+    }
+
     private struct Harness {
         let coordinator: WidgetSnapshotCoordinator
         let store: WidgetSnapshotStore
@@ -112,22 +142,22 @@ struct WidgetSnapshotCoordinatorTests {
             store.installTestSession(database: try await TestDatabaseFixtures.openedDatabase(at: url),
                                      budgetID: "budget", generation: 1)
         }
-        let staged = TestLatch(), resume = TestLatch(), replacement = TestLatch()
+        let resume = TestLatch()
         defer { resume.trip() }
         let coordinator = harness.coordinator
+        let original = Stage()
         coordinator.beforePromotion = {
-            if staged.isOpen {
-                replacement.trip()
-            } else {
-                staged.trip()
-                await resume.wait()
-            }
+            original.settle(.staged)
+            await resume.wait()
         }
         coordinator.beginFinancialPublication()
         let old = try #require(coordinator.publishTask)
-        try #require(await staged.wait(timeout: TestWait.defaultTimeout))
+        let originalOutcome = await original.outcome(in: coordinator)
+        try #require(originalOutcome == .staged)
         #expect(harness.store.load()?.budgetName == "Previous")
         harness.counters.category = "New"
+        let replacement = Stage()
+        coordinator.beforePromotion = { replacement.settle(old.isCancelled ? .staged : .oldStillCurrent) }
         if interruption == .replacement {
             store.installTestSession(database: try #require(store.database), budgetID: "budget", generation: 2)
         } else {
@@ -136,7 +166,8 @@ struct WidgetSnapshotCoordinatorTests {
             if interruption == .eraseThenPublish { coordinator.refresh() }
         }
         if interruption != .erase {
-            try #require(await replacement.wait(timeout: TestWait.defaultTimeout))
+            let replacementOutcome = await replacement.outcome(in: coordinator)
+            try #require(replacementOutcome == .staged)
             await coordinator.waitForPendingPublication()
         }
         resume.trip()

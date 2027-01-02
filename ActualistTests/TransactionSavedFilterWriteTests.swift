@@ -45,7 +45,7 @@ struct TransactionSavedFilterWriteTests {
             INSERT INTO transaction_filters VALUES ('zPeer', 'Peer', '\(raw)', 'and', 0);
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
-        let condition = RuleCondition(field: "account", operation: "is", value: .string("checking"), type: "id")
+        let condition = try #require(SavedFilterCondition(.account(.equals("checking"))))
 
         do {
             var builder = LocalFirstSyncMessageBuilder()
@@ -79,12 +79,7 @@ struct TransactionSavedFilterWriteTests {
         let raw = #"[{"field":"account","op":"oneOf","value":["acct-a","acct-b"],"type":"id"}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('existing', 'Existing', '\(raw)', 'and', 0);")
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
-        let condition = RuleCondition(
-            field: "account",
-            operation: "oneOf",
-            value: .array([.string("acct-a"), .string("acct-b")]),
-            type: "id"
-        )
+        let condition = try #require(SavedFilterCondition(.account(.oneOf(["acct-a", "acct-b"]))))
 
         var builder = LocalFirstSyncMessageBuilder()
         let created = try await SavedFilterSQL.createSavedTransactionFilter(
@@ -97,6 +92,48 @@ struct TransactionSavedFilterWriteTests {
         #expect(try savedFilterRow("created", at: url).name == "Another name")
         #expect(try savedFilterRow("created", at: url).conditions != nil)
         #expect(try await database.pendingLocalSyncMessageCount() == 4)
+    }
+
+    /// The same conditions in another key order, another sequence, twice, without a join, or with the
+    /// payee under the name earlier versions stored, are nothing to write.
+    @Test(arguments: [
+        (#"[{"value":"checking","type":"id","op":"is","field":"account"},{"field":"payee","op":"is","value":"p"}]"#,
+         #"[{"field":"payee","op":"is","value":"p"},{"field":"account","op":"is","value":"checking","type":"id"}]"#),
+        (#"[{"field":"account","op":"onBudget","value":"abc"},{"field":"account","op":"onBudget","value":"abc"}]"#,
+         #"[{"value":"abc","op":"onBudget","field":"account"},{"value":"abc","op":"onBudget","field":"account"}]"#),
+        (#"[{"field":"description","op":"is","value":"p","type":"id"}]"#, #"[{"field":"payee","op":"is","value":"p","type":"id"}]"#),
+    ])
+    func savingTheSameConditionsSendsNothing(stored: String, saved: String) async throws {
+        let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('filter-1', 'Old', '\(stored)', NULL, 0);")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
+        var builder = LocalFirstSyncMessageBuilder()
+        let conditions = SavedFilterCondition.stored(saved)
+        #expect(!conditions.isEmpty)
+        let receipt = try await SavedFilterSQL.updateSavedTransactionFilter(
+            SavedTransactionFilterUpdate(filterID: "filter-1", name: nil, conditions: conditions, join: .and),
+            builder: &builder, in: database
+        )
+        #expect(!receipt.changed)
+        #expect(try savedFilterRow("filter-1", at: url).conditions == stored)
+        #expect(try support.storedCRDTMessages(at: url).isEmpty)
+    }
+
+    /// A condition edit started before another device's rename arrived. One of two equal conditions
+    /// removed is a change, though the rows stay the same.
+    @Test func aConditionSaveSendsNoNameAndSeesARemovedDuplicate() async throws {
+        let twice = #"[{"field":"account","op":"onBudget","value":"abc"},{"field":"account","op":"onBudget","value":"abc"}]"#
+        let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('filter-1', 'Renamed elsewhere', '\(twice)', 'and', 0);")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
+        var builder = LocalFirstSyncMessageBuilder()
+        let conditions = Array(SavedFilterCondition.stored(twice).dropFirst())
+        let receipt = try await SavedFilterSQL.updateSavedTransactionFilter(
+            SavedTransactionFilterUpdate(filterID: "filter-1", name: nil, conditions: conditions, join: .and),
+            builder: &builder, in: database
+        )
+        #expect(receipt.changed)
+        #expect(try savedFilterRow("filter-1", at: url).name == "Renamed elsewhere")
+        #expect(try savedFilterRow("filter-1", at: url).conditions == #"[{"field":"account","op":"onBudget","value":"abc"}]"#)
+        #expect(try support.storedCRDTMessages(at: url).map(\.column) == ["conditions", "conditions_op"])
     }
 
     @Test func payeeFieldRepairRenamesOnlyLiveFiltersThatNeedItAndRunsOnce() async throws {

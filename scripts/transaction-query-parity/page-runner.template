@@ -1,0 +1,216 @@
+// @ts-strict-ignore
+// Written by scripts/transaction-query-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. It mounts
+// Actual's real account page (components/accounts/Account.tsx) and decides no outcome:
+//
+// - The connection is upstream's own test mock. It answers from what a loot-core run recorded for the
+//   same stored filters: the filter list, the compiled conditions and the reference data. Any other
+//   request, or a condition list the plan does not have, fails the run.
+// - The header and the transaction list are replaced by recorders. The header recorder renders the
+//   page's real FiltersStack with the props the page passes, so filters are drawn and deleted by
+//   Actual's own components.
+// - The page's own error fallback is recorded and rendered as it is.
+//
+// A step ends only when no request is open and the page's conditions, join, saved filter and last list
+// query are equal on two reads in a row, or when the page shows its own error. Anything else fails.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { clearServer, initServer, serverPush } from '@actual-app/core/platform/client/connection';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { expect, test, vi } from 'vitest';
+
+import { Account } from '#components/accounts/Account';
+import { accountFilter } from '#queries';
+import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+
+// The two children replaced by recorders. The header recorder renders the page's real FiltersStack.
+vi.mock('#components/accounts/Header', async () => {
+  const { FiltersStack } = await import('#components/filters/FiltersStack');
+  return {
+    AccountHeader: props => {
+      globalThis.__header = props;
+      return props.filterConditions?.length > 0 ? (
+        <FiltersStack
+          conditions={props.filterConditions}
+          conditionsOp={props.filterConditionsOp}
+          onUpdateFilter={props.onUpdateFilter}
+          onDeleteFilter={props.onDeleteFilter}
+          onClearFilters={props.onClearFilters}
+          onReloadSavedFilter={props.onReloadSavedFilter}
+          filterId={props.filterId}
+          savedFilters={props.savedFilters}
+          onConditionsOpChange={props.onConditionsOpChange}
+        />
+      ) : null;
+    },
+  };
+});
+vi.mock('#components/FeatureErrorFallback', async importOriginal => {
+  const original = await importOriginal();
+  return {
+    FeatureErrorFallback: props => {
+      globalThis.__pageError = String(props.error?.message ?? props.error);
+      return <original.FeatureErrorFallback {...props} />;
+    },
+  };
+});
+vi.mock('#components/transactions/TransactionList', () => ({ TransactionList: () => null }));
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const clone = value => JSON.parse(JSON.stringify(value));
+
+function startServer(input) {
+  const compiled = new Map(input.compiled.map(item => [JSON.stringify(item.conditions), item.result]));
+  const server = { open: 0, filters: clone(input.filters), lastQuery: null, pageQueries: 0, deletes: [], problems: [] };
+  const answers = {
+    query: query => {
+      if (query.table === 'transaction_filters') return { data: clone(server.filters), dependencies: ['transaction_filters'] };
+      if (query.table === 'transactions' && !query.calculation && query.limit != null) {
+        server.lastQuery = clone(query);
+        server.pageQueries += 1;
+      }
+      return { data: query.calculation ? 0 : [], dependencies: [query.table] };
+    },
+    'make-filters-from-conditions': args => {
+      const extra = Object.keys(args).filter(key => key !== 'conditions');
+      const known = compiled.get(JSON.stringify(args.conditions));
+      if (!known || extra.length > 0) throw new Error(`unplanned condition list ${JSON.stringify(args)}`);
+      return clone(known);
+    },
+    'filter-delete': id => {
+      server.deletes.push(id);
+      server.filters = clone(input.afterDelete[id]);
+      serverPush('sync-event', { type: 'applied', tables: ['transaction_filters'] });
+      return null;
+    },
+    'accounts-get': () => clone(input.reference.accounts),
+    'payees-get': () => clone(input.reference.payees),
+    'get-categories': () => clone(input.reference.categories),
+    'get-cell': ({ sheetName, name }) => ({ name: `${sheetName}!${name}`, value: 0 }),
+    'create-query': () => null,
+  };
+  initServer(
+    new Proxy({}, {
+      get: (_, name) => async args => {
+        server.open += 1;
+        try {
+          if (!answers[name]) throw new Error(`unexpected request ${String(name)}`);
+          return await answers[name](args);
+        } catch (error) {
+          server.problems.push(String(error.message));
+          throw error;
+        } finally {
+          server.open -= 1;
+        }
+      },
+    }),
+  );
+  return server;
+}
+
+const pause = milliseconds => act(async () => { await new Promise(done => setTimeout(done, milliseconds)); });
+
+function readState(server) {
+  const props = globalThis.__header;
+  if (!props || !server.lastQuery) return null;
+  const saved = props.filterId;
+  return clone({
+    queried: true,
+    conditions: props.filterConditions,
+    conditionsOp: props.filterConditionsOp,
+    savedFilter: saved ? { id: saved.id ?? null, name: saved.name ?? null, status: saved.status ?? null } : null,
+    isFiltered: props.isFiltered,
+    savedFilterIDs: props.savedFilters.map(item => item.id),
+    query: server.lastQuery,
+  });
+}
+
+// Settled: no request open, and conditions, join, saved filter and last query equal on two reads in a row.
+async function settle(server, label) {
+  let previous = null;
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    await pause(20);
+    if (globalThis.__pageError !== undefined) {
+      // Time for a query the failed page might still send, which the caller would refuse.
+      await pause(60);
+      return { queried: false, error: globalThis.__pageError, fallbackText: document.body.textContent };
+    }
+    if (server.problems.length > 0) throw new Error(`${label}: ${server.problems.join('; ')}`);
+    const state = server.open === 0 ? readState(server) : null;
+    const text = state && JSON.stringify(state);
+    if (text && text === previous) return state;
+    previous = text;
+  }
+  throw new Error(`${label}: the page did not settle`);
+}
+
+const savedLabel = () => {
+  const name = globalThis.__header.filterId?.id ? globalThis.__header.filterId.name : 'Unsaved filter';
+  const button = screen.queryAllByRole('button').find(item => item.textContent.replace(/\u00a0/g, ' ').startsWith(name));
+  return { button, text: button ? button.textContent.replace(/\u00a0/g, ' ').trim() : null };
+};
+
+async function perform(step, server, user) {
+  const header = globalThis.__header;
+  if (step.do === 'saved') {
+    const filter = header.savedFilters.find(item => item.id === step.filterID);
+    await act(async () => { await header.onApplyFilter(filter); });
+  } else if (step.do === 'add') {
+    await act(async () => { await header.onApplyFilter(clone(step.condition)); });
+  } else if (step.do === 'change') {
+    const old = header.filterConditions.find(item => JSON.stringify(item) === JSON.stringify(step.from));
+    if (!old) throw new Error('the condition to change is not on the page');
+    await act(async () => { header.onUpdateFilter(old, clone(step.to)); });
+  } else if (step.do === 'delete-active') {
+    const { button } = savedLabel();
+    if (!button) throw new Error('no saved filter menu button');
+    await user.click(button);
+    await user.click(await screen.findByText('Delete'));
+  } else if (step.do !== 'open') {
+    throw new Error(`unknown step ${step.do}`);
+  }
+}
+
+test('drives the real account page through every case', async () => {
+  const records = [];
+  for (const item of plan.cases) {
+    globalThis.__header = undefined;
+    globalThis.__pageError = undefined;
+    const server = startServer(item.input);
+    const client = createTestQueryClient();
+    const store = configureTestAppStore({ queryClient: client });
+    const user = userEvent.setup();
+    const view = render(
+      <TestProviders queryClient={client} store={store}>
+        <SpreadsheetProvider>
+          <MemoryRouter initialEntries={[item.path ?? '/accounts']}>
+            <Routes>
+              <Route path="/accounts" element={<Account />} />
+              <Route path="/accounts/:id" element={<Account />} />
+            </Routes>
+          </MemoryRouter>
+        </SpreadsheetProvider>
+      </TestProviders>,
+    );
+    const steps = [];
+    for (const step of [{ do: 'open' }, ...item.steps]) {
+      const before = server.pageQueries;
+      await perform(step, server, user);
+      const state = await settle(server, `${item.id}/${step.do}`);
+      if (step.do === 'open' && !state.queried) throw new Error(`${item.id}: the page failed before the filter was opened`);
+      // A page that shows its error made no query for the step. One that did not must have queried.
+      const queries = server.pageQueries - before;
+      if (state.queried === (queries === 0)) throw new Error(`${item.id}/${step.do}: ${queries} list queries, error ${state.error}`);
+      steps.push({ do: step.do, ...state, menuLabel: state.queried ? savedLabel().text : null, deletes: [...server.deletes] });
+    }
+    view.unmount();
+    await clearServer();
+    records.push({ id: item.id, steps, accountFilter: item.accountID ? accountFilter(item.accountID) : null });
+  }
+  expect(records.length).toBe(plan.cases.length);
+  writeFileSync(outputPath, JSON.stringify(records));
+}, 300000);
